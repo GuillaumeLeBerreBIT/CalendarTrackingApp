@@ -1,0 +1,91 @@
+# Deploying Eventli on the homelab
+
+Eventli runs as one container (Express API + built React client) in its own compose
+project, joined to the shared `edge` network. Caddy (in the `homelab` repo) routes
+`eventli.uniroo.dev` to `eventli:3000`. The database stays on Supabase. See
+`homelab/docs/adding-an-app.md` for the general model.
+
+## 1. One-time server setup
+
+```sh
+sudo mkdir -p /srv/eventli
+sudo nano /srv/eventli/.env      # contents: section 2
+sudo chmod 600 /srv/eventli/.env
+
+sudo git clone https://github.com/GuillaumeLeBerreBIT/CalendarTrackingApp.git /opt/eventli
+```
+
+## 2. `/srv/eventli/.env`
+
+No quotes, one `KEY=value` per line. Never commit this file.
+
+```
+APP_URL=https://eventli.uniroo.dev
+
+# Supabase → Project Settings → API
+SUPABASE_URL=
+SUPABASE_ANON_KEY=            # publishable key, sb_publishable_…
+SUPABASE_SECRET_KEY=          # secret key, sb_secret_… (server only)
+
+# Reuse the values you already have — do not regenerate:
+VAPID_PUBLIC_KEY=             # new keys would orphan every existing push subscription
+VAPID_PRIVATE_KEY=
+TOKEN_ENC_KEY=                # new key = stored Google tokens can no longer be decrypted
+
+# Optional, copy over from Render if you use them
+RESEND_API_KEY=
+FROM_EMAIL=
+GOOGLE_CLIENT_ID=
+GOOGLE_CLIENT_SECRET=
+GOOGLE_REDIRECT_URI=https://eventli.uniroo.dev/api/calendar/google/callback
+GOOGLE_STATE_SECRET=
+SENTRY_DSN_KEY=
+EVENT_TZ=Europe/Brussels
+```
+
+Check the exact `GOOGLE_REDIRECT_URI` path against what Render currently has.
+`VITE_SENTRY_DSN` is a build-time value: put it in `/opt/eventli/.env` (compose reads it
+for the build arg) only if you use browser Sentry.
+
+## 3. Changes in other places for the new URL
+
+- **Supabase** → Authentication → URL Configuration: Site URL and redirect URLs
+  `https://eventli.uniroo.dev`.
+- **Google Cloud Console** (if Calendar sync is used): add the new redirect URI and
+  authorized origin, matching `GOOGLE_REDIRECT_URI` above.
+- Users must sign in again once (cookies are per-domain). Push subscriptions are per
+  origin, so each device re-subscribes on first login.
+
+## 4. Build and start
+
+```sh
+cd /opt/eventli
+sudo docker compose up -d --build
+sudo docker compose ps            # wait for "healthy"
+sudo docker compose logs -f eventli
+```
+
+Caddy: after the `eventli` block is merged in `homelab`,
+`cd /opt/homelab && sudo git pull && cd edge && sudo docker compose exec caddy caddy reload --config /etc/caddy/Caddyfile`.
+
+## 5. Update
+
+```sh
+cd /opt/eventli && sudo git pull && sudo docker compose up -d --build
+```
+
+## 6. Public access (Cloudflare Tunnel)
+
+The wildcard DNS record points at a Tailscale IP, so by default only the tailnet can
+reach the app. Guests on public event pages, invite links and Google's calendar webhook
+need real internet access. Only this one hostname should go public (never SaxoDash).
+Plan it as its own step; things to settle:
+
+- A `cloudflared` container on the `edge` network with a public hostname
+  `eventli.uniroo.dev` → `http://eventli:3000`. A specific CNAME for `eventli` overrides
+  the wildcard A record, so tailnet users reach it through the tunnel too.
+- `trust proxy` is `1`: behind cloudflared the app sees the cloudflared container's IP,
+  so the rate limiter treats all users as one client. Needs a small change (read
+  `CF-Connecting-IP`) before going public.
+- Scheduler: only one instance may run (it sends pushes and emails). Make sure Render is
+  stopped before the first start here, or set `DISABLE_SCHEDULER=true` on one of them.

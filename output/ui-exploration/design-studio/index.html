@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Eventli · Design comparison</title>
+  <link rel="stylesheet" href="studio.css">
+</head>
+<body>
+  <header class="studio-header">
+    <a class="studio-brand" href="#"><span class="brand-dot"></span>eventli <span class="brand-divider">/</span> <span class="brand-context">Design studio</span></a>
+    <span class="prototype-label">Exploration · sample content</span>
+  </header>
+
+  <main>
+    <section class="intro" aria-labelledby="page-title">
+      <div>
+        <p class="eyebrow">Three directions. The same everyday work.</p>
+        <h1 id="page-title">Compare three design directions.</h1>
+        <p class="intro-description">Compare the calendar, event creation, and quick tasks. Open a direction to try it at full size.</p>
+      </div>
+      <div class="review-priorities" aria-label="Review priorities">
+        <span>Clear hierarchy</span><span>Precise spacing</span><span>Fast capture</span>
+      </div>
+    </section>
+
+    <section class="comparison-toolbar" aria-label="Comparison controls">
+      <div class="toolbar-group">
+        <span class="control-label" id="screen-label">Same screen in every direction</span>
+        <div class="segmented" role="tablist" aria-labelledby="screen-label">
+          <button type="button" role="tab" id="screen-calendar" data-screen="calendar" aria-selected="true" aria-controls="comparison-grid">Calendar</button>
+          <button type="button" role="tab" id="screen-event" data-screen="event" aria-selected="false" aria-controls="comparison-grid" tabindex="-1">New event</button>
+          <button type="button" role="tab" id="screen-tasks" data-screen="tasks" aria-selected="false" aria-controls="comparison-grid" tabindex="-1">Tasks</button>
+        </div>
+      </div>
+      <div class="toolbar-group appearance-group">
+        <span class="control-label" id="fidelity-label">View</span>
+        <div class="segmented subtle" role="group" aria-labelledby="fidelity-label">
+          <button type="button" data-fidelity="polished" aria-pressed="true">Polished</button>
+          <button type="button" data-fidelity="wireframe" aria-pressed="false">Wireframes</button>
+        </div>
+      </div>
+      <div class="toolbar-note"><span class="keyboard-icon">↗</span> Each preview is live. Open full size for accurate scale.</div>
+    </section>
+
+    <section id="comparison-grid" class="comparison-grid" role="tabpanel" aria-labelledby="screen-calendar"></section>
+
+    <section class="decision-bar" aria-labelledby="decision-title">
+      <div><p class="eyebrow">Your shortlist</p><h2 id="decision-title">Nothing selected yet</h2><p id="decision-description">Mark a direction, then note what to keep and what to change.</p></div>
+      <button type="button" id="clear-shortlist" class="secondary-button" hidden>Clear shortlist</button>
+    </section>
+    <footer class="studio-footer"><span>Design studies only. No live calendar or account data.</span><span>Notes and shortlist stay in this browser.</span></footer>
+  </main>
+  <div id="announcement" class="sr-only" aria-live="polite"></div>
+  <script src="studio.js"></script>
+</body>
+</html>

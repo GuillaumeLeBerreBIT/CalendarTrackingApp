@@ -1,0 +1,14 @@
+.git
+.env
+.env.*
+node_modules
+client/node_modules
+client/dist
+tests
+docs
+output
+.claude
+.impeccable
+.superpowers
+.vscode
+*.md

@@ -1,0 +1,30 @@
+name: eventli
+
+services:
+  eventli:
+    build:
+      context: .
+      args:
+        VITE_SENTRY_DSN: ${VITE_SENTRY_DSN:-}
+    image: eventli:local
+    restart: unless-stopped
+    # Secrets live outside the repo (see docs/deploy-homelab.md).
+    env_file: /srv/eventli/.env
+    environment:
+      NODE_ENV: production
+      PORT: "3000"
+      TZ: Europe/Brussels
+    # healthcheck.js sends X-Forwarded-Proto (the app redirects plain HTTP).
+    healthcheck:
+      test: ["CMD", "node", "healthcheck.js"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+    # No `ports:` — Caddy (and the tunnel) reach it over the edge network.
+    networks:
+      - edge
+
+networks:
+  edge:
+    external: true
