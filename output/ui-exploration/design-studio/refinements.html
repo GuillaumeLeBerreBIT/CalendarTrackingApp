@@ -1,0 +1,16 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Eventli · Compact component refinements</title><link rel="stylesheet" href="refinement-studio.css"></head>
+<body>
+  <header class="review-header"><a href="index.html" class="back-link">← All directions</a><div class="review-title"><strong>Compact monochrome</strong><span>/</span><span>Component refinement</span></div><span class="review-status">Sample content only</span></header>
+  <main>
+    <section class="review-intro"><div><h1>Same layout. Two component treatments.</h1><p>Compare field grouping, control rhythm, task rows, and feedback states. Open either study to judge it at full size.</p></div></section>
+    <section class="review-toolbar" aria-label="Comparison controls"><div class="tab-group"><span class="control-label" id="screen-label">Compare</span><div class="tabs" role="tablist" aria-labelledby="screen-label"><button type="button" id="tab-event" data-screen="event" role="tab" aria-selected="true" aria-controls="treatment-grid">Event editor</button><button type="button" id="tab-tasks" data-screen="tasks" role="tab" aria-selected="false" aria-controls="treatment-grid" tabindex="-1">Tasks</button><button type="button" id="tab-calendar" data-screen="calendar" role="tab" aria-selected="false" aria-controls="treatment-grid" tabindex="-1">Calendar</button><button type="button" id="tab-components" data-screen="components" role="tab" aria-selected="false" aria-controls="treatment-grid" tabindex="-1">States</button></div></div><p class="scale-note">Live previews · open full size for actual text and spacing</p></section>
+    <section class="treatment-grid" id="treatment-grid" role="tabpanel" aria-labelledby="tab-event"></section>
+    <section class="selection-summary" aria-labelledby="selection-title"><div><span class="control-label">Your shortlist</span><h2 id="selection-title">Neither treatment selected yet</h2><p id="selection-note">Keep a treatment, or note the parts you would combine.</p></div><button type="button" id="clear-selection" class="secondary" hidden>Clear shortlist</button></section>
+    <footer class="review-footer"><span>Navigation, content, and overall compact layout are held constant.</span><span>Notes and choices stay in this browser.</span></footer>
+  </main>
+  <div id="review-announcement" class="sr-only" aria-live="polite"></div>
+  <script src="refinement-studio.js"></script>
+</body>
+</html>

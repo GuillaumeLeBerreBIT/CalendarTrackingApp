@@ -1,0 +1,108 @@
+/* Round three: same compact architecture, two considered component systems. */
+:root[data-treatment]{--ink:#27282c;--subtle:#74757d;--rule:#e5e5e9;--wash:#f5f5f7;--tint:#303136;--tint-soft:#ececef;--on-tint:#fff;--radius:8px;--control-rule:#dcdde2;--focus:#7b7d88;--focus-halo:#3031361c;--error:#b13d3d;--group:#f5f5f7;--hover:#f7f7f9;--label:11px;font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",sans-serif;font-size:13px}
+:root[data-treatment][data-mode=dark]{--ink:#ececf1;--subtle:#a0a1ab;--rule:#3a3b44;--wash:#2a2b32;--tint:#ececf0;--tint-soft:#34353d;--on-tint:#24252b;--control-rule:#4b4c57;--focus:#b6b8c4;--focus-halo:#d9dbea25;--error:#f2a3a3;--group:#2b2c33;--hover:#2e2f37}
+[data-treatment] .toolbar,[data-treatment] #content,[data-treatment] #navigation{font-variant-numeric:tabular-nums}
+[data-treatment] .icon{stroke-width:1.5}
+[data-treatment] button{border-radius:7px;transition:background .12s ease,border-color .12s ease,box-shadow .12s ease}
+[data-treatment] button:active:not(:disabled){filter:brightness(.96)}
+[data-treatment] button:focus-visible,[data-treatment] a:focus-visible,[data-treatment] summary:focus-visible{outline:2px solid var(--focus);outline-offset:3px}
+[data-treatment] input:focus-visible,[data-treatment] select:focus-visible,[data-treatment] textarea:focus-visible{outline:none;border-color:var(--focus);box-shadow:0 0 0 3px var(--focus-halo);background:var(--panel)}
+[data-treatment] input:disabled,[data-treatment] select:disabled{background:var(--wash);color:var(--subtle);opacity:.55;cursor:not-allowed}
+[data-treatment] input[aria-invalid=true]{border-color:var(--error)!important;box-shadow:0 0 0 2px color-mix(in srgb,var(--error) 9%,transparent)}
+[data-treatment] .primary{border:1px solid transparent;box-shadow:0 1px 2px #0000000a}
+[data-treatment] .primary:hover:not(:disabled){filter:none;background:color-mix(in srgb,var(--tint) 88%,var(--subtle))}
+[data-treatment] .secondary{border:1px solid var(--control-rule);background:var(--panel);box-shadow:0 1px 1px #00000003}
+[data-treatment] .secondary:hover{background:var(--wash);border-color:var(--focus)}
+[data-treatment] dialog[open]{display:flex;flex-direction:column;overflow:hidden}
+[data-treatment] dialog header{padding:17px 17px 0;flex:none;min-height:43px;align-items:center}
+[data-treatment] dialog header h2{font-size:14px;font-weight:600;letter-spacing:-.1px}
+[data-treatment] dialog header .close{width:30px;min-height:30px;height:30px;border-radius:50%;background:var(--wash)}
+[data-treatment] dialog header .close .icon{width:13px;height:13px}
+[data-treatment] dialog .editor-form{padding:0;gap:0;min-height:0;flex:1;overflow:hidden}
+[data-treatment] .refine-scroll{padding:12px 17px 16px;display:flex;flex-direction:column;gap:12px;min-height:0;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:var(--rule) transparent}
+[data-treatment] dialog label{font-size:11px;font-weight:500;color:var(--subtle);gap:5px;min-width:0}
+[data-treatment] dialog input,[data-treatment] dialog select,[data-treatment] dialog textarea{font-size:13px;font-weight:400;min-height:33px;border-color:var(--control-rule);border-radius:6px;padding:7px 9px;color:var(--ink);box-sizing:border-box;transition:border-color .12s,box-shadow .12s,background .12s}
+[data-treatment] dialog textarea{min-height:68px;resize:vertical}
+[data-treatment] dialog .title-label{gap:0;color:var(--ink)}
+[data-treatment] dialog .title-input{font-size:18px;letter-spacing:-.4px;font-weight:550;padding:4px 0 9px;min-height:35px;border-width:0 0 1px;border-color:var(--rule);background:transparent;border-radius:0}
+[data-treatment] dialog .title-input:focus-visible{outline:none;border-color:var(--ink);box-shadow:0 2px 0 -1px var(--focus)}
+[data-treatment] dialog .two{gap:10px}
+[data-treatment] .when-group{display:flex;flex-direction:column;gap:7px}
+[data-treatment] dialog .calendar-property{display:grid;grid-template-columns:55px minmax(0,1fr);gap:9px;align-items:center}
+[data-treatment] dialog .calendar-property select{min-width:0;font-size:12px}
+[data-treatment] dialog .explain{font-size:10px;line-height:1.45}
+[data-treatment] dialog details summary{min-height:31px;gap:9px;font-size:12px;font-weight:450;position:relative;border-radius:4px}
+[data-treatment] dialog details summary .icon{width:14px;height:14px;color:var(--subtle)}
+[data-treatment] dialog details summary .tiny{font-size:10px}
+[data-treatment] dialog details summary:after{display:none}
+[data-treatment] .detail-chevron{margin-left:auto;height:14px;width:14px;display:flex;color:var(--subtle);transition:transform .15s ease}
+[data-treatment] .detail-chevron svg{width:14px;height:14px}
+[data-treatment] details[open]>summary .detail-chevron{transform:rotate(90deg)}
+[data-treatment] dialog .details-body{padding:9px 0 11px;gap:11px}
+[data-treatment] dialog .end-options summary{min-height:26px;font-size:11px;color:var(--subtle)}
+[data-treatment] dialog .end-options summary .icon{height:12px;width:12px}
+[data-treatment] dialog .sub-options{padding-top:6px;gap:1px}
+[data-treatment] dialog .sub-options>details+details{border-top:1px solid var(--rule)}
+[data-treatment] dialog .gift-row{gap:8px;padding:10px 0 12px}
+[data-treatment] dialog .gift-row input{font-size:12px}
+[data-treatment] dialog .gift-top{font-size:10px;font-weight:500}
+[data-treatment] dialog .gift-top button{font-size:10px;font-weight:400}
+[data-treatment] dialog .row-label{font-size:12px;font-weight:400;color:var(--ink);min-height:30px}
+[data-treatment] dialog .row-label input{width:15px;min-height:0}
+[data-treatment] dialog .foot{position:static;flex:none;min-height:59px;bottom:auto;margin:0;padding:11px 17px 13px;background:var(--panel);border-top:1px solid var(--rule);gap:8px;z-index:1}
+[data-treatment] dialog .foot button{min-height:34px;font-size:12px;border-radius:7px;padding:7px 13px}
+[data-treatment] dialog .foot .key{display:flex;align-items:center;gap:3px;font-size:10px}
+[data-treatment] kbd{font:inherit;color:var(--subtle);border:1px solid var(--rule);border-radius:3px;min-width:15px;min-height:17px;text-align:center;padding:0 3px;background:var(--canvas)}
+[data-treatment] .field-error{font-size:10px;color:var(--error);font-weight:400;line-height:1.4;display:block;margin-top:1px}
+[data-treatment] .checkbox-target{display:inline-flex;width:30px;min-width:30px;height:32px;align-items:center;justify-content:center;cursor:pointer;flex:none;border-radius:5px}
+[data-treatment] .checkbox-target:hover{background:var(--wash)}
+[data-treatment] .checkbox-target input{width:16px;height:16px;accent-color:var(--tint);cursor:pointer;min-height:0;padding:0;border-radius:4px}
+[data-treatment] .task-item{min-height:44px;padding:5px 0;gap:8px;font-size:12px;align-items:center;border-color:var(--rule);transition:background .12s}
+[data-treatment] .task-item>.grow{line-height:1.5;overflow-wrap:anywhere;min-width:0}
+[data-treatment] .task-item .due{font-size:10px;color:var(--subtle);font-weight:400}
+[data-treatment] .task-item .assigned{background:transparent;padding:0;color:var(--subtle);font-size:10px;min-width:28px;text-align:right}
+[data-treatment] .task-item>button{width:29px;min-width:29px;height:30px;padding:0;border-radius:5px;color:var(--subtle)}
+[data-treatment] .task-item>button .icon{width:14px;height:14px}
+[data-treatment] .task-group-head{min-height:36px;padding:4px 0 9px;gap:9px}
+[data-treatment] .task-group-head h2{font-size:13px;font-weight:600;letter-spacing:-.1px}
+[data-treatment] .task-group-head .tag{font-size:10px;background:transparent;border:0;padding:0;color:var(--subtle)}
+[data-treatment] .task-group-head .tag::before{content:'·';margin-right:8px;color:var(--rule)}
+[data-treatment] .task-group-head .count{font-size:10px}
+[data-treatment] .quick-task{position:relative;gap:7px;min-height:41px;padding:4px 0;border:1px solid transparent;border-radius:6px;margin-top:4px;align-items:center;flex-wrap:wrap}
+[data-treatment] .quick-task .icon{margin-left:7px;width:14px;height:14px;color:var(--subtle)}
+[data-treatment] .quick-task input{flex:1;min-width:80px;width:0;font-size:12px;min-height:31px;border:0;padding:5px 3px;background:transparent;box-shadow:none}
+[data-treatment] .quick-task input:focus-visible{box-shadow:none;outline:none}
+[data-treatment] .quick-task:focus-within{border-color:var(--control-rule);background:var(--wash);box-shadow:0 0 0 2px var(--focus-halo)}
+[data-treatment] .quick-task button{min-height:28px;font-size:10px;padding:4px 8px;margin-right:4px}
+[data-treatment] .quick-error{font-size:10px;color:var(--error);width:100%;padding:0 10px 4px}
+/* Inset groups: gently contained functional groups, transparent controls at rest. */
+[data-treatment=grouped] .when-group{background:var(--group);border:1px solid transparent;border-radius:9px;padding:10px 11px 8px;gap:6px}
+[data-treatment=grouped] .when-group input,[data-treatment=grouped] .when-group select{background:var(--panel);border-color:transparent;border-radius:6px;box-shadow:0 1px 2px #00000004}
+[data-treatment=grouped] .when-group .end-options{border-top:1px solid var(--rule);border-bottom:1px solid var(--rule);padding:3px 0}
+[data-treatment=grouped] .when-group .explain{padding:0 1px;margin-top:0}
+[data-treatment=grouped] dialog .sub-options{border:1px solid transparent;border-radius:9px;background:var(--group);padding:1px 11px}
+[data-treatment=grouped] dialog .sub-options summary{min-height:34px}
+[data-treatment=grouped] dialog .sub-options .details-body{padding:8px 0 11px}
+[data-treatment=grouped] dialog .sub-options input,[data-treatment=grouped] dialog .sub-options textarea,[data-treatment=grouped] dialog .sub-options select{border-color:transparent}
+[data-treatment=grouped] .task-item:hover{background:color-mix(in srgb,var(--wash) 65%,transparent)}
+[data-treatment=grouped] .quick-task:focus-within{background:var(--group);box-shadow:0 0 0 2px var(--focus-halo)}
+/* Fine lines: no permanent grouping fills; crisp input affordances and hairlines. */
+[data-treatment=lines] .when-group{padding:0 0 3px;gap:9px}
+[data-treatment=lines] .when-group .end-options{padding-top:0}
+[data-treatment=lines] dialog input,[data-treatment=lines] dialog select,[data-treatment=lines] dialog textarea{border-radius:5px}
+[data-treatment=lines] dialog input:hover:not(:disabled),[data-treatment=lines] dialog select:hover:not(:disabled),[data-treatment=lines] dialog textarea:hover:not(:disabled){border-color:var(--focus);background:var(--hover)}
+[data-treatment=lines] dialog .sub-options{padding-top:7px;border-top:1px solid var(--rule)}
+[data-treatment=lines] dialog .sub-options>details+details{border-color:var(--rule)}
+[data-treatment=lines] dialog .sub-options summary{min-height:33px}
+[data-treatment=lines] dialog .sub-options summary:hover{background:var(--hover)}
+[data-treatment=lines] dialog .foot button{border-radius:5px}
+[data-treatment=lines] .task-item{min-height:42px}
+[data-treatment=lines] .task-item:hover{background:var(--hover)}
+[data-treatment=lines] .quick-task{border-radius:5px}
+/* State review: actual controls, rather than flat screenshots. */
+.component-lab{max-width:800px;margin:0 auto;padding:3px 2px 24px}.lab-heading{padding-bottom:18px;border-bottom:1px solid var(--rule);margin-bottom:22px}.lab-heading h2{font-size:16px}.lab-heading p{font-size:12px;color:var(--subtle);margin-top:6px}.lab-grid{display:grid;grid-template-columns:1fr 1fr;gap:44px}.lab-section h3{font-size:12px;font-weight:600;margin-bottom:15px}.lab-fields{display:flex;flex-direction:column;gap:17px}.lab-fields label{font-size:11px;color:var(--subtle);display:flex;flex-direction:column;gap:6px}.lab-fields input{font-size:13px;height:35px;border-color:var(--control-rule)}.field-hint{font-size:10px;color:var(--subtle);line-height:1.5}.lab-actions{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px}.lab-actions button{font-size:12px;min-height:34px}.lab-checks{display:flex;flex-direction:column;gap:3px}.lab-check{display:flex;align-items:center;font-size:12px;gap:7px}.lab-check.muted{color:var(--subtle)}.lab-status{font-size:11px;color:var(--subtle);margin-top:15px}.task-state-section{margin-top:34px;padding-top:22px;border-top:1px solid var(--rule)}.lab-quick input{width:auto}.task-state-section h3{margin-bottom:7px}[data-treatment=grouped] .lab-fields{padding:13px 14px;background:var(--group);border-radius:9px}[data-treatment=grouped] .lab-fields input{border-color:transparent}
+@media(max-width:620px){[data-treatment] dialog header{padding:17px 20px 0;min-height:50px}[data-treatment] dialog header h2{font-size:16px}[data-treatment] dialog header .close{height:36px;min-height:36px;width:36px}[data-treatment] .refine-scroll{padding:14px 20px 18px;gap:14px}[data-treatment] dialog label{font-size:12px;gap:6px}[data-treatment] dialog input,[data-treatment] dialog select,[data-treatment] dialog textarea,[data-treatment] dialog .gift-row input{min-height:44px;font-size:16px;padding:10px}[data-treatment] dialog .title-input{font-size:20px;min-height:43px;padding:5px 0 10px}[data-treatment] .when-group{gap:9px}[data-treatment] dialog .calendar-property{grid-template-columns:59px minmax(0,1fr);gap:7px}[data-treatment] dialog .calendar-property select{font-size:15px}[data-treatment] dialog .explain{font-size:11px;line-height:1.5}[data-treatment] dialog details summary,[data-treatment=grouped] dialog .sub-options summary,[data-treatment=lines] dialog .sub-options summary{min-height:44px;font-size:13px}[data-treatment] dialog .end-options summary{min-height:36px;font-size:12px}[data-treatment] dialog .end-options summary .icon{height:14px;width:14px}[data-treatment] dialog .row-label{min-height:44px;font-size:14px}[data-treatment] dialog .row-label input{min-height:0;width:19px;height:19px;padding:0}[data-treatment] dialog .foot{padding:12px 20px max(14px,env(safe-area-inset-bottom));min-height:70px}[data-treatment] dialog .foot button{min-height:44px;font-size:14px;padding:10px 16px}[data-treatment] dialog .foot .key{visibility:hidden}[data-treatment] .field-error{font-size:11px}[data-treatment] .checkbox-target{width:38px;min-width:38px;height:44px}[data-treatment] .checkbox-target input{width:19px;height:19px}[data-treatment] .task-item,[data-treatment=lines] .task-item{min-height:52px;gap:6px;font-size:13px}[data-treatment] .task-item>button{width:32px;min-width:32px;height:44px}[data-treatment] .task-item .due,[data-treatment] .task-item .assigned{font-size:11px}[data-treatment] .quick-task{min-height:48px}[data-treatment] .quick-task input{font-size:16px;min-height:42px}[data-treatment] .quick-task button{min-height:38px;font-size:12px}[data-treatment] .quick-error{font-size:11px}[data-treatment=grouped] .when-group{padding:12px 12px 10px}[data-treatment=grouped] dialog .sub-options{padding:1px 12px}.lab-grid{grid-template-columns:1fr;gap:28px}.component-lab{padding:3px 4px 20px}.lab-fields label{font-size:12px}.lab-fields input{height:44px;font-size:16px}.lab-actions button{min-height:44px}.lab-check{font-size:13px}.field-hint{font-size:11px}.lab-section h3{font-size:13px}}
+@media(prefers-reduced-motion:reduce){[data-treatment] button,[data-treatment] input,[data-treatment] .detail-chevron{transition:none}}
+:root[data-mode=dark]{color-scheme:dark}
+@media(max-width:620px){[data-treatment] dialog .calendar-property select{font-size:16px}}
+[data-treatment] .lab-fields .focus-example{border-color:var(--focus);box-shadow:0 0 0 3px var(--focus-halo);background:var(--panel)}
