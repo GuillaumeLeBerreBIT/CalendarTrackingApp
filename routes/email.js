@@ -1,6 +1,6 @@
 // Required env vars:
 // RESEND_API_KEY=re_...
-// Optional: FROM_EMAIL=digest@yourdomain.com
+// Optional: FROM_EMAIL="Eventli <digest@yourdomain.com>" (domain must be verified in Resend)
 
 import express from 'express';
 import { Resend } from 'resend';
@@ -11,7 +11,7 @@ import { addDaysStr } from '../utils/recurrence.js';
 
 const router = express.Router();
 
-const FROM_EMAIL = process.env.FROM_EMAIL || 'digest@calendartracking.app';
+const FROM_EMAIL = process.env.FROM_EMAIL || 'Eventli <digest@mail.uniroo.dev>';
 
 // ---------------------------------------------------------------------------
 // Shared digest-building + sending logic (also used by the scheduler)

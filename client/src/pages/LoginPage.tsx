@@ -3,124 +3,7 @@ import { Link, useNavigate } from 'react-router-dom'
 import api from '@/api/client'
 import { useAuthStore } from '@/store/authStore'
 import Button from '@/components/ui/Button'
-import Icon from '@/components/ui/Icon'
-
-// ── Shared logo (calendar icon + wordmark) ────────────────────
-function Logo() {
-  return (
-    <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-      <div style={{
-        width: 36,
-        height: 36,
-        borderRadius: 10,
-        background: 'var(--accent)',
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'center',
-        flexShrink: 0,
-      }}>
-        <svg width={20} height={20} viewBox="0 0 24 24" fill="none"
-          stroke="currentColor" style={{ color: 'var(--accent-text)' }} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
-          <rect x="3" y="4" width="18" height="18" rx="3" />
-          <line x1="16" y1="2" x2="16" y2="6" />
-          <line x1="8" y1="2" x2="8" y2="6" />
-          <line x1="3" y1="10" x2="21" y2="10" />
-        </svg>
-      </div>
-      <span style={{
-        fontSize: 22,
-        fontWeight: 700,
-        letterSpacing: '-0.03em',
-        color: 'var(--text-1)',
-        lineHeight: 1,
-      }}>
-        Eventli
-      </span>
-    </div>
-  )
-}
-
-// ── Styled input wrapper ──────────────────────────────────────
-interface FieldProps {
-  label: string
-  type: string
-  value: string
-  placeholder: string
-  onChange: (v: string) => void
-  required?: boolean
-  autoComplete?: string
-}
-
-function Field({ label, type, value, placeholder, onChange, required, autoComplete }: FieldProps) {
-  const [focused, setFocused] = useState(false)
-  const [showPassword, setShowPassword] = useState(false)
-
-  const isPassword = type === 'password'
-  const resolvedType = isPassword ? (showPassword ? 'text' : 'password') : type
-
-  return (
-    <div>
-      <label style={{
-        display: 'block',
-        fontSize: 13,
-        fontWeight: 550,
-        color: 'var(--text-2)',
-        marginBottom: 6,
-      }}>
-        {label}
-      </label>
-      <div style={{ position: 'relative' }}>
-        <input
-          type={resolvedType}
-          required={required}
-          value={value}
-          placeholder={placeholder}
-          autoComplete={autoComplete}
-          onChange={(e) => onChange(e.target.value)}
-          onFocus={() => setFocused(true)}
-          onBlur={() => setFocused(false)}
-          style={{
-            width: '100%',
-            background: 'var(--surface-2)',
-            border: `1px solid ${focused ? 'var(--accent-line)' : 'var(--border-2)'}`,
-            borderRadius: 'var(--r-sm)',
-            color: 'var(--text-1)',
-            fontSize: 14,
-            padding: isPassword ? '11px 44px 11px 13px' : '11px 13px',
-            outline: 'none',
-            transition: 'border-color var(--transition)',
-            boxSizing: 'border-box',
-            minHeight: 44,
-          }}
-        />
-        {isPassword && (
-          <button
-            type="button"
-            onClick={() => setShowPassword((v) => !v)}
-            style={{
-              position: 'absolute',
-              right: 0,
-              top: 0,
-              bottom: 0,
-              width: 44,
-              background: 'none',
-              border: 'none',
-              cursor: 'pointer',
-              color: 'var(--text-3)',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-            }}
-            tabIndex={-1}
-            aria-label={showPassword ? 'Hide password' : 'Show password'}
-          >
-            {showPassword ? <Icon name="close" size={16} /> : <Icon name="sun" size={16} />}
-          </button>
-        )}
-      </div>
-    </div>
-  )
-}
+import { Logo, Field } from '@/components/auth/AuthParts'
 
 // ── LoginPage ─────────────────────────────────────────────────
 export default function LoginPage() {
@@ -217,6 +100,14 @@ export default function LoginPage() {
               required
               autoComplete="current-password"
             />
+            <div style={{ textAlign: 'right', marginTop: -6 }}>
+              <Link
+                to="/forgot-password"
+                style={{ fontSize: 13, color: 'var(--text-3)', textDecoration: 'none' }}
+              >
+                Forgot password?
+              </Link>
+            </div>
             <div style={{ marginTop: 4 }}>
               <Button
                 variant="primary"

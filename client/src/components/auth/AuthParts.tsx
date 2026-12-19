@@ -1,0 +1,174 @@
+import { useState } from 'react'
+import Icon from '@/components/ui/Icon'
+
+// ── Shared logo (calendar icon + wordmark) ────────────────────
+export function Logo() {
+  return (
+    <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+      <div style={{
+        width: 36,
+        height: 36,
+        borderRadius: 10,
+        background: 'var(--accent)',
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'center',
+        flexShrink: 0,
+      }}>
+        <svg width={20} height={20} viewBox="0 0 24 24" fill="none"
+          stroke="currentColor" style={{ color: 'var(--accent-text)' }} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
+          <rect x="3" y="4" width="18" height="18" rx="3" />
+          <line x1="16" y1="2" x2="16" y2="6" />
+          <line x1="8" y1="2" x2="8" y2="6" />
+          <line x1="3" y1="10" x2="21" y2="10" />
+        </svg>
+      </div>
+      <span style={{
+        fontSize: 22,
+        fontWeight: 700,
+        letterSpacing: '-0.03em',
+        color: 'var(--text-1)',
+        lineHeight: 1,
+      }}>
+        Eventli
+      </span>
+    </div>
+  )
+}
+
+// ── Styled input wrapper ──────────────────────────────────────
+interface FieldProps {
+  label: string
+  type: string
+  value: string
+  placeholder: string
+  onChange: (v: string) => void
+  required?: boolean
+  autoComplete?: string
+}
+
+export function Field({ label, type, value, placeholder, onChange, required, autoComplete }: FieldProps) {
+  const [focused, setFocused] = useState(false)
+  const [showPassword, setShowPassword] = useState(false)
+
+  const isPassword = type === 'password'
+  const resolvedType = isPassword ? (showPassword ? 'text' : 'password') : type
+
+  return (
+    <div>
+      <label style={{
+        display: 'block',
+        fontSize: 13,
+        fontWeight: 550,
+        color: 'var(--text-2)',
+        marginBottom: 6,
+      }}>
+        {label}
+      </label>
+      <div style={{ position: 'relative' }}>
+        <input
+          type={resolvedType}
+          required={required}
+          value={value}
+          placeholder={placeholder}
+          autoComplete={autoComplete}
+          onChange={(e) => onChange(e.target.value)}
+          onFocus={() => setFocused(true)}
+          onBlur={() => setFocused(false)}
+          style={{
+            width: '100%',
+            background: 'var(--surface-2)',
+            border: `1px solid ${focused ? 'var(--accent-line)' : 'var(--border-2)'}`,
+            borderRadius: 'var(--r-sm)',
+            color: 'var(--text-1)',
+            fontSize: 14,
+            padding: isPassword ? '11px 44px 11px 13px' : '11px 13px',
+            outline: 'none',
+            transition: 'border-color var(--transition)',
+            boxSizing: 'border-box',
+            minHeight: 44,
+          }}
+        />
+        {isPassword && (
+          <button
+            type="button"
+            onClick={() => setShowPassword((v) => !v)}
+            style={{
+              position: 'absolute',
+              right: 0,
+              top: 0,
+              bottom: 0,
+              width: 44,
+              background: 'none',
+              border: 'none',
+              cursor: 'pointer',
+              color: 'var(--text-3)',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+            }}
+            tabIndex={-1}
+            aria-label={showPassword ? 'Hide password' : 'Show password'}
+          >
+            {showPassword ? <Icon name="close" size={16} /> : <Icon name="sun" size={16} />}
+          </button>
+        )}
+      </div>
+    </div>
+  )
+}
+
+// ── Centered card shell used by the password-reset pages ──────
+export function AuthShell({ subtitle, children }: { subtitle: string; children: React.ReactNode }) {
+  return (
+    <div style={{
+      minHeight: '100vh',
+      display: 'flex',
+      alignItems: 'center',
+      justifyContent: 'center',
+      background: 'var(--bg)',
+      padding: '24px 16px',
+    }}>
+      <div style={{ width: '100%', maxWidth: 360 }}>
+        <div style={{ textAlign: 'center', marginBottom: 28 }}>
+          <div style={{ display: 'flex', justifyContent: 'center', marginBottom: 14 }}>
+            <Logo />
+          </div>
+          <p style={{ fontSize: 14, color: 'var(--text-3)', margin: 0 }}>{subtitle}</p>
+        </div>
+        <div style={{
+          background: 'var(--surface)',
+          border: '1px solid var(--border-2)',
+          borderRadius: 'var(--r-xl)',
+          padding: 28,
+          display: 'flex',
+          flexDirection: 'column',
+          gap: 16,
+        }}>
+          {children}
+        </div>
+      </div>
+    </div>
+  )
+}
+
+export function ErrorBox({ children }: { children: React.ReactNode }) {
+  return (
+    <div style={{
+      background: 'color-mix(in srgb, var(--danger) 12%, transparent)',
+      border: '1px solid color-mix(in srgb, var(--danger) 30%, transparent)',
+      borderRadius: 'var(--r-sm)',
+      padding: '10px 13px',
+      fontSize: 13,
+      color: 'var(--danger)',
+    }}>
+      {children}
+    </div>
+  )
+}
+
+export const authLinkStyle = {
+  color: 'var(--accent)',
+  fontWeight: 600,
+  textDecoration: 'none',
+} as const

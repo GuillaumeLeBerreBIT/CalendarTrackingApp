@@ -1,12 +1,15 @@
 import express from "express";
 import rateLimit from "express-rate-limit";
-import supabase, { supabaseAdmin } from "../db/supabase.js";
+import supabase, { supabaseAdmin, createAnonClient } from "../db/supabase.js";
 import { validatePassword, setSessionCookies } from "../utils/utils.js";
 import authRequire from "../utils/utils.js";
 
 const router = express.Router();
 
 const authLimiter = rateLimit({ windowMs: 15 * 60 * 1000, max: 20 });
+// Each forgot-password call sends a real email, so keep it tight.
+const forgotLimiter = rateLimit({ windowMs: 15 * 60 * 1000, max: 5 });
+const resetLimiter = rateLimit({ windowMs: 15 * 60 * 1000, max: 10 });
 
 router.post("/login", authLimiter, async (req, res) => {
 
@@ -54,6 +57,79 @@ router.post("/register", authLimiter, async (req, res) => {
   }
 
   setSessionCookies(res, data.session, data.user);
+
+  res.json({ success: true });
+});
+
+/**
+ * POST /forgot-password  { email }
+ * Asks Supabase Auth to email a recovery link. Always answers the same way
+ * for any well-formed address so it can't be used to discover who has an
+ * account. The link (built by the Supabase email template) points at
+ * /reset-password?token_hash=…; nothing is consumed until /reset-password.
+ */
+router.post("/forgot-password", forgotLimiter, async (req, res) => {
+  const email = String(req.body?.email ?? "").trim();
+  if (!email || email.length > 254 || !/^[^\s@]+@[^\s@]+$/.test(email)) {
+    return res.status(422).json({ success: false, error: "Enter a valid email address." });
+  }
+
+  const { error } = await supabase.auth.resetPasswordForEmail(email);
+  if (error) console.error("[forgot-password]", error.message);
+
+  res.json({ success: true });
+});
+
+/**
+ * POST /reset-password  { tokenHash, password, passwordConfirm }
+ * Exchanges the recovery token for the user, sets the new password with the
+ * admin API, then signs out every existing session. Does not log the user in:
+ * they sign in with the new password.
+ */
+router.post("/reset-password", resetLimiter, async (req, res) => {
+  const { tokenHash, password, passwordConfirm } = req.body ?? {};
+
+  if (typeof tokenHash !== "string" || !tokenHash || typeof password !== "string") {
+    return res.status(422).json({ success: false, error: "This reset link is invalid. Request a new one." });
+  }
+  if (password !== passwordConfirm) {
+    return res.status(422).json({
+      success: false,
+      error: "Make sure the passwords entered are identical to each other.",
+    });
+  }
+  const [isValid, messageSuccess] = validatePassword(password);
+  if (!isValid) {
+    return res.status(422).json({ success: false, error: messageSuccess });
+  }
+
+  const { data, error } = await createAnonClient().auth.verifyOtp({
+    token_hash: tokenHash,
+    type: "recovery",
+  });
+  if (error || !data?.user) {
+    return res.status(400).json({
+      success: false,
+      error: "This reset link is invalid or has expired. Request a new one.",
+    });
+  }
+
+  const { error: updateError } = await supabaseAdmin.auth.admin.updateUserById(
+    data.user.id,
+    { password }
+  );
+  if (updateError) {
+    return res.status(400).json({ success: false, error: updateError.message });
+  }
+
+  // Anyone holding an old session (the reason people reset) is logged out.
+  if (data.session?.access_token) {
+    const { error: signOutError } = await supabaseAdmin.auth.admin.signOut(
+      data.session.access_token,
+      "global"
+    );
+    if (signOutError) console.error("[reset-password] sign-out failed:", signOutError.message);
+  }
 
   res.json({ success: true });
 });

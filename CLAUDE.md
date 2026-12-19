@@ -33,7 +33,8 @@ app.js                   — Express entry point, API config, static React servi
 db/
   supabase.js            — Supabase client singleton (import from here everywhere)
 routes/
-  auth.js                — /api/login, /api/register, /api/logout, /api/profile
+  auth.js                — /api/login, /api/register, /api/logout, /api/profile,
+                           /api/forgot-password, /api/reset-password (Supabase recovery token_hash, no login)
                            also /api/push/vapid-public-key, /api/push/subscribe
   events.js              — /api/parseEvent and event CRUD, /api/renderEvents
   groups.js              — /api/groups and group management
@@ -158,7 +159,8 @@ client/
       ProfilePage.tsx    — Profile, stats, notification prefs + push enable,
                            calendar sync (subscribe link + .ics import)
       NotificationsPage.tsx — In-app notification list (bell badge in AppShell)
-      LoginPage.tsx      — Dark auth card
+      LoginPage.tsx      — Dark auth card ("Forgot password?" → ForgotPasswordPage)
+      ForgotPasswordPage.tsx / ResetPasswordPage.tsx — password reset; shared pieces in components/auth/AuthParts.tsx
       RegisterPage.tsx   — Dark auth card
       PublicEventPage.tsx — Public event page; guests vote on date slots
       JoinGroupPage.tsx  — Join a group from an invite token

@@ -29,6 +29,16 @@ export function createUserClient(accessToken) {
   )
 }
 
+// Fresh, stateless anon client for one-off auth exchanges (e.g. verifying a
+// password-recovery token) so the result never lands on the shared singleton.
+export function createAnonClient() {
+  return createClient(
+    process.env.SUPABASE_URL,
+    process.env.SUPABASE_ANON_KEY,
+    { auth: serverAuthConfig }
+  )
+}
+
 // Service-role client — bypasses RLS. ONLY for trusted server-side jobs that must
 // read/write across all users (e.g. the reminder cron sweep, the public iCal feed
 // whose secret token is the credential). Never expose to a request-scoped handler.
