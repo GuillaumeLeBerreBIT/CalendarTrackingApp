@@ -5,6 +5,8 @@ import ProtectedRoute from '@/components/ProtectedRoute'
 import OnboardingWizard from '@/components/OnboardingWizard'
 import LoginPage from '@/pages/LoginPage'
 import RegisterPage from '@/pages/RegisterPage'
+import ForgotPasswordPage from '@/pages/ForgotPasswordPage'
+import ResetPasswordPage from '@/pages/ResetPasswordPage'
 import CalendarPage from '@/pages/CalendarPage'
 import GroupsPage from '@/pages/GroupsPage'
 import GroupDetailPage from '@/pages/GroupDetailPage'
@@ -49,6 +51,8 @@ function AppInner() {
         {/* Public */}
         <Route path="/login" element={<LoginPage />} />
         <Route path="/register" element={<RegisterPage />} />
+        <Route path="/forgot-password" element={<ForgotPasswordPage />} />
+        <Route path="/reset-password" element={<ResetPasswordPage />} />
         <Route path="/privacy" element={<PrivacyPage />} />
         <Route path="/join/:token" element={<JoinGroupPage />} />
         <Route path="/e/:token" element={<PublicEventPage />} />

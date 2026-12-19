@@ -74,6 +74,25 @@ Caddy: after the `eventli` block is merged in `homelab`,
 cd /opt/eventli && sudo git pull && sudo docker compose up -d --build
 ```
 
+## Password reset email (Supabase + Resend)
+
+Eventli's "Forgot password?" flow sends the email through Supabase Auth, not
+through the app, so it is configured in the Supabase dashboard:
+
+1. **Resend:** verify a sending domain (e.g. `mail.uniroo.dev`) and create an
+   API key with sending access for it.
+2. **Supabase → Authentication → Emails → SMTP Settings:** enable custom SMTP.
+   Host `smtp.resend.com`, port `465`, username `resend`, password = the API
+   key, sender `noreply@<your verified domain>`.
+3. **Supabase → Authentication → URL Configuration:** Site URL
+   `https://eventli.uniroo.dev`.
+4. **Supabase → Authentication → Emails → "Reset password" template:** the link
+   must be `{{ .SiteURL }}/reset-password?token_hash={{ .TokenHash }}&type=recovery`.
+   The app page only reads `token_hash`; the server exchanges it on submit.
+
+The daily digest uses Resend directly: set `RESEND_API_KEY` and, if needed,
+`FROM_EMAIL="Eventli <digest@<your verified domain>>"` in `/srv/eventli/.env`.
+
 ## 6. Public access (Cloudflare Tunnel)
 
 The wildcard DNS record points at a Tailscale IP, so by default only the tailnet can
