@@ -6,6 +6,7 @@ import bodyParser from "body-parser";
 import cors from "cors";
 import helmet from "helmet";
 import rateLimit from "express-rate-limit";
+import { cloudflareClientIp } from "./utils/clientIp.js";
 import "dotenv/config";
 import cookieParser from "cookie-parser";
 
@@ -40,6 +41,8 @@ const __dirname = path.dirname(__filename);
 // single hop so express-rate-limit and req.ip read the real client IP from
 // X-Forwarded-For. Trusting more hops would let clients spoof their IP.
 app.set('trust proxy', 1);
+// Behind the Cloudflare Tunnel, read the real visitor IP (see utils/clientIp.js).
+app.use(cloudflareClientIp(process.env.TRUST_CF_CONNECTING_IP === '1'));
 
 const isProd = process.env.NODE_ENV === 'production';
 

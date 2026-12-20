@@ -96,15 +96,24 @@ The daily digest uses Resend directly: set `RESEND_API_KEY` and, if needed,
 ## 6. Public access (Cloudflare Tunnel)
 
 The wildcard DNS record points at a Tailscale IP, so by default only the tailnet can
-reach the app. Guests on public event pages, invite links and Google's calendar webhook
-need real internet access. Only this one hostname should go public (never SaxoDash).
-Plan it as its own step; things to settle:
+reach the app. Guests on public event pages, invite links, password-reset links and
+Google's calendar webhook need real internet access. Only this one hostname goes
+public (never SaxoDash).
 
-- A `cloudflared` container on the `edge` network with a public hostname
-  `eventli.uniroo.dev` → `http://eventli:3000`. A specific CNAME for `eventli` overrides
-  the wildcard A record, so tailnet users reach it through the tunnel too.
-- `trust proxy` is `1`: behind cloudflared the app sees the cloudflared container's IP,
-  so the rate limiter treats all users as one client. Needs a small change (read
-  `CF-Connecting-IP`) before going public.
-- Scheduler: only one instance may run (it sends pushes and emails). Make sure Render is
-  stopped before the first start here, or set `DISABLE_SCHEDULER=true` on one of them.
+The tunnel itself lives in the `homelab` repo: `tunnel/` and `docs/public-tunnel.md`
+(Cloudflare dashboard steps, token file, start command).
+
+On the Eventli side, add this to `/srv/eventli/.env` once the tunnel is the way in:
+
+```
+TRUST_CF_CONNECTING_IP=1
+```
+
+Behind cloudflared the app only sees the cloudflared container's address, so without
+this every visitor shares one rate-limit bucket (login, reset and vote limits would hit
+everyone at once). With it, `utils/clientIp.js` copies Cloudflare's `CF-Connecting-IP`
+into `X-Forwarded-For`. Do not set it if the app is also reachable some other way, since
+anyone could then send that header themselves.
+
+Scheduler: only one instance may run (it sends pushes and emails). Make sure Render is
+stopped, or set `DISABLE_SCHEDULER=true` on one of them.
