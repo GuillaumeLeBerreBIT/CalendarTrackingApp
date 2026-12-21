@@ -28,9 +28,14 @@ interface LogResult {
 
 interface HabitStore {
   habits: Habit[]
+  /** Server's "today" (EVENT_TZ) and first editable day; set by fetchHabits. */
+  today: string
+  editableFrom: string
   loading: boolean
   fetchHabits: () => Promise<void>
   logToday: (habitId: number) => Promise<LogResult>
+  /** Toggle any day in the heatmap window. Past days are backfills (no group credit). */
+  toggleDay: (habitId: number, date: string) => Promise<void>
   createHabit: (data: {
     title: string
     frequency: 'daily' | 'weekly'
@@ -57,13 +62,15 @@ interface HabitStore {
 
 export const useHabitStore = create<HabitStore>((set, get) => ({
   habits: [],
+  today: '',
+  editableFrom: '',
   loading: false,
 
   fetchHabits: async () => {
     set({ loading: true })
     try {
       const { data } = await api.get('/habits')
-      if (data.success) set({ habits: data.habits })
+      if (data.success) set({ habits: data.habits, today: data.today, editableFrom: data.editableFrom })
     } catch {
       // 401 handled by interceptor
     } finally {
@@ -72,7 +79,7 @@ export const useHabitStore = create<HabitStore>((set, get) => ({
   },
 
   logToday: async (habitId) => {
-    const todayStr = new Date().toISOString().slice(0, 10)
+    const todayStr = get().today
     // Optimistic: toggle completedToday, streak, and completionHistory so heatmap updates instantly
     set((s) => ({
       habits: s.habits.map((h) => {
@@ -102,6 +109,45 @@ export const useHabitStore = create<HabitStore>((set, get) => ({
     } catch {
       get().fetchHabits()
       return { completedToday: false }
+    }
+  },
+
+  toggleDay: async (habitId, date) => {
+    const { today } = get()
+    if (date === today) {
+      await get().logToday(habitId)
+      return
+    }
+    // Optimistic: flip the cell; the response then replaces streak + week count.
+    set((s) => ({
+      habits: s.habits.map((h) => {
+        if (h.habit_id !== habitId) return h
+        const has = (h.completionHistory ?? []).includes(date)
+        return {
+          ...h,
+          completionHistory: has
+            ? h.completionHistory.filter((d) => d !== date)
+            : [...(h.completionHistory ?? []), date],
+        }
+      }),
+    }))
+    try {
+      const { data } = await api.put(`/habits/${habitId}/log/${date}`)
+      set((s) => ({
+        habits: s.habits.map((h) =>
+          h.habit_id !== habitId
+            ? h
+            : {
+                ...h,
+                streak: data.streak,
+                completedToday: data.completedToday,
+                currentWeekCompletions: data.currentWeekCompletions,
+                completionHistory: data.completionHistory,
+              },
+        ),
+      }))
+    } catch {
+      get().fetchHabits()
     }
   },
 
