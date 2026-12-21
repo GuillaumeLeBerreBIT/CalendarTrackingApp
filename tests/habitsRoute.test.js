@@ -139,3 +139,97 @@ describe("GET /habits window", () => {
     expect(h.completionHistory).toContain(old);
   });
 });
+
+// ─── PUT /habits/:id/log/:date (backfill) ────────────────────────────────────
+
+const put = (id, date, user = ME) => call("PUT", `/habits/${id}/log/${date}`, user);
+const rows = (id = 1) => tables.habit_completions.filter((r) => r.habit_id === id);
+const seed = (id, date, is_backfill = false) =>
+  tables.habit_completions.push({ habit_id: id, user_id: ME, completed_date: date, is_backfill });
+const groupState = () => JSON.stringify({ x: tables.xp_transactions, c: tables.group_challenges, p: tables.pacts, pr: tables.profiles });
+
+describe("PUT /habits/:id/log/:date", () => {
+  beforeEach(() => {
+    tables.habits[0].challenge_id = 5;
+    tables.habits[0].contribution_value = 1;
+    tables.group_challenges.push({ challenge_id: 5, current_value: 4 });
+    tables.xp_transactions.push({ id: 1, user_id: ME, habit_id: 1, xp_earned: 10 });
+    tables.profiles[0].total_xp = 10;
+  });
+
+  it("backfills a past day: flagged row, no XP / challenge / pact change", async () => {
+    const day = addDays(habitToday(), -2);
+    const before = groupState();
+    const body = await (await put(1, day)).json();
+    expect(body.success).toBe(true);
+    expect(body.completed).toBe(true);
+    expect(body.completionHistory).toContain(day);
+    expect(rows().map((r) => [r.completed_date, r.is_backfill])).toEqual([[day, true]]);
+    expect(groupState()).toBe(before);
+  });
+
+  it("toggles it back off on a second call", async () => {
+    const day = addDays(habitToday(), -2);
+    await put(1, day);
+    const body = await (await put(1, day)).json();
+    expect(body.completed).toBe(false);
+    expect(rows()).toHaveLength(0);
+  });
+
+  it("un-logging a day that was logged on time never reverses group credit", async () => {
+    const day = addDays(habitToday(), -3);
+    seed(1, day, false);
+    const before = groupState();
+    const body = await (await put(1, day)).json();
+    expect(body.completed).toBe(false);
+    expect(rows()).toHaveLength(0);
+    expect(groupState()).toBe(before);
+  });
+
+  it("recomputes the streak when a backfill joins two runs", async () => {
+    const t = habitToday();
+    seed(1, t); seed(1, addDays(t, -1)); // 2-day run
+    seed(1, addDays(t, -3)); seed(1, addDays(t, -4)); seed(1, addDays(t, -5)); // 3-day run
+    const body = await (await put(1, addDays(t, -2))).json();
+    expect(body.streak).toBe(6);
+    expect(body.completedToday).toBe(true);
+  });
+
+  it("weekly habit: a backfill in last week extends the weekly streak", async () => {
+    const t = habitToday();
+    seed(2, t);
+    const monday = addDays(t, -((new Date(t + "T00:00:00Z").getUTCDay() + 6) % 7));
+    const body = await (await put(2, addDays(monday, -3))).json();
+    expect(body.streak).toBe(2);
+    expect(body.currentWeekCompletions).toBe(1);
+  });
+
+  it("rejects invalid, future and too-old days with 400 and writes nothing", async () => {
+    const t = habitToday();
+    for (const d of ["2026-02-30", "abc", addDays(t, 1), addDays(editableFrom(t), -1)]) {
+      const res = await put(1, d);
+      expect(res.status).toBe(400);
+    }
+    expect(rows()).toHaveLength(0);
+  });
+
+  it("404s on another user's habit and writes nothing", async () => {
+    const res = await put(3, addDays(habitToday(), -1));
+    expect(res.status).toBe(404);
+    expect((await res.json()).error).toBe("Habit not found.");
+    expect(tables.habit_completions).toHaveLength(0);
+  });
+
+  it("treats a unique-key violation (double-tap race) as already logged", async () => {
+    rejectInsertOnce = true;
+    const res = await put(1, addDays(habitToday(), -1));
+    expect(res.status).toBe(200);
+    expect((await res.json()).completed).toBe(true);
+  });
+
+  it("with today's date behaves like POST /habits/:id/log (not a backfill)", async () => {
+    const body = await (await put(1, habitToday())).json();
+    expect(body.completedToday).toBe(true);
+    expect(rows().map((r) => r.is_backfill)).toEqual([false]);
+  });
+});
