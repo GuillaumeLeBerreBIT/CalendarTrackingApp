@@ -1,19 +1,19 @@
 import express from 'express';
 import authRequire from '../utils/utils.js';
 import { supabaseAdmin } from '../db/supabase.js';
+import { habitToday, editableFrom } from '../utils/habitDates.js';
 
 const router = express.Router();
 
 // ─── Helpers ────────────────────────────────────────────────────────────────
 
+// "Today" is the calendar date in EVENT_TZ, not the UTC date.
 function todayStr() {
-  return new Date().toISOString().slice(0, 10);
+  return habitToday();
 }
 
 function utcDateStr(offsetDays = 0) {
-  const d = new Date();
-  d.setUTCDate(d.getUTCDate() + offsetDays);
-  return d.toISOString().slice(0, 10);
+  return addUTCDays(habitToday(), offsetDays);
 }
 
 function addUTCDays(dateStr, days) {
@@ -108,6 +108,9 @@ router.get('/habits', authRequire, async (req, res) => {
 
   if (habitsError) return res.status(500).json({ success: false, error: habitsError.message });
 
+  const today = habitToday();
+  const windowStart = editableFrom(today);
+
   const enriched = await Promise.all(
     (habits || []).map(async (habit) => {
       const { data: allCompletions } = await req.supabase
@@ -118,8 +121,7 @@ router.get('/habits', authRequire, async (req, res) => {
         .order('completed_date', { ascending: false });
 
       const allDates = (allCompletions || []).map((c) => c.completed_date);
-      const cutoff = addUTCDays(utcDateStr(), -83);
-      const completionHistory = allDates.filter((d) => d >= cutoff);
+      const completionHistory = allDates.filter((d) => d >= windowStart);
       const { completedToday, recentDays, streak } = calcStats(allDates, habit.frequency);
       const { currentWeekTarget, currentWeekCompletions } = computeWeeklyProgress(habit, allDates);
 
@@ -127,7 +129,7 @@ router.get('/habits', authRequire, async (req, res) => {
     }),
   );
 
-  return res.json({ success: true, habits: enriched });
+  return res.json({ success: true, today, editableFrom: windowStart, habits: enriched });
 });
 
 // ─── POST /habits ─────────────────────────────────────────────────────────────
