@@ -39,7 +39,9 @@ routes/
   events.js              — /api/parseEvent and event CRUD, /api/renderEvents
   groups.js              — /api/groups and group management
   todo.js                — /api/todo and task/task-list management
-  habits.js              — /api/habits CRUD + /api/habits/:id/log (XP, pact increment)
+  habits.js              — /api/habits CRUD + POST /api/habits/:id/log (today: XP, pact increment) and
+                           PUT /api/habits/:id/log/:date (toggle a past day in the 16-week heatmap window; stored
+                           with is_backfill=true and never touches XP/challenges/pacts). GET returns `today` + `editableFrom`
   timers.js              — /api/timers CRUD (Pomodoro/countdown timers)
   lists.js               — /api/lists shopping lists (personal or per group) + items; /api/events/:id/wishlist (GET/POST, one per event)
                            and /api/lists/items/:id/claim (POST/DELETE; claims hidden from the wishlist owner);
@@ -68,6 +70,7 @@ utils/
   routines.js            — nextOccurrence() / routineView() for the routines list
   ical.js                — buildICS() RFC 5545 serialiser
   icsImport.js           — icsEventToRow(): pure .ics VEVENT → events row mapping
+  habitDates.js          — habitToday() (EVENT_TZ), editableFrom(today), checkLogDate(date, today) for habit backfill
   wallClock.js           — toWallClock(instant, tz) → naive date/time in a timezone
   google.js              — Google Calendar sync engine (tokens, push/pull, channels)
   reminderDedupe.js      — alreadySent() check on event_reminders_sent
@@ -114,7 +117,8 @@ client/
                            rows; Invite (name pills + "Everyone" = social), Location & note, Wishlist,
                            Repeat & reminder folded in one group. Calendar "Just me" = personal event
       CountdownPill.tsx  — Live countdown badge (Xd Yh)
-      HabitHeatmap.tsx   — 16-week completion grid (flex cells, tap-to-log today)
+      HabitHeatmap.tsx   — 16-week completion grid; every non-future day is a button (past days = backfill), `size="large"` in the sheet
+      HabitDetailSheet.tsx — Sheet with the large heatmap + streak/week count; opened by tapping a habit's title
       WeeklyArc.tsx      — SVG ring showing weekly target progress
       GroupChallengeCard.tsx — Group shared goal card with progress bar
       PactModal.tsx      — Create group pact form (reward event + target)
@@ -146,6 +150,7 @@ client/
       routines.ts        — Routine draft → /parseEvent payload, end presets, next-weekday helpers
       nlParser.ts        — Natural-language event parser ("Lunch Friday 1pm")
       countdown.ts       — Countdown utility helpers
+      habitHeatmap.ts    — buildHeatmapGrid(history, today, from): 7×16 cells from server-supplied dates (no client clock)
       pushNotifications.ts — subscribeToPush() — VAPID key fetch + browser subscribe
     pages/
       CalendarPage.tsx   — Own month grid + day panel (desktop), week strip + agenda (phone), group filter,
@@ -188,7 +193,7 @@ client/
 | Groups + invites | ✅ Done | Role-based, invite tokens |
 | Tasks / todo lists | ✅ Done | Per-group, progress bars |
 | iCal sync | ✅ Done | Subscribe URL + .ics import in ProfilePage |
-| Habits tracker | ✅ Done | Streaks, heatmap, weekly arc, progressive targets (XP UI removed 2026-06) |
+| Habits tracker | ✅ Done | Streaks, heatmap, weekly arc, progressive targets (XP UI removed 2026-06); tap any past heatmap day to backfill (2026-12; apply `2026-12-21_habit_completions_backfill.sql` first) |
 | Countdowns | ✅ Done | Milestone countdowns; Pomodoro/interval timer removed 2026-06 |
 | Group Pacts | ✅ Done | Locked events, completion target, confetti |
 | Group Challenges | ✅ Done | Shared group goals with progress |
@@ -318,7 +323,7 @@ if (error) return res.status(500).json({ success: false, error: error.message })
 | `task_list`            | `task_list_id`, `groups_id`, `list_title`                                                    |
 | `task`                 | `task_id`, `task_list_id`, `task_title`, `is_completed`                                      |
 | `habits`               | `habit_id`, `user_id`, `title`, `emoji`, `color`, `frequency`, `xp_value`, `weekly_target`, `target_increment`, `habit_start_week` |
-| `habit_completions`    | `habit_id`, `user_id`, `completed_date`                                                      |
+| `habit_completions`    | `habit_id`, `user_id`, `completed_date`, `is_backfill` (true = logged afterwards; streak/heatmap only) |
 | `pacts`                | `pact_id`, `groups_id`, `created_by`, `target_completions`, `completions_count`, `ends_at`, `reward_event_id`, `status` |
 | `group_challenges`     | `challenge_id`, `groups_id`, `title`, `target_value`, `current_value`, `unit`, `ends_at`    |
 | `notifications`        | `notification_id`, `user_id`, `type`, `title`, `body`, `link`, `is_read`, `created_at`      |
