@@ -4,41 +4,7 @@ import api from '@/api/client'
 import { useAuthStore } from '@/store/authStore'
 import Button from '@/components/ui/Button'
 import Icon from '@/components/ui/Icon'
-
-// ── Shared logo (calendar icon + wordmark) ────────────────────
-function Logo() {
-  return (
-    <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-      <div style={{
-        width: 36,
-        height: 36,
-        borderRadius: 10,
-        background: 'var(--accent)',
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'center',
-        flexShrink: 0,
-      }}>
-        <svg width={20} height={20} viewBox="0 0 24 24" fill="none"
-          stroke="currentColor" style={{ color: 'var(--accent-text)' }} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
-          <rect x="3" y="4" width="18" height="18" rx="3" />
-          <line x1="16" y1="2" x2="16" y2="6" />
-          <line x1="8" y1="2" x2="8" y2="6" />
-          <line x1="3" y1="10" x2="21" y2="10" />
-        </svg>
-      </div>
-      <span style={{
-        fontSize: 22,
-        fontWeight: 700,
-        letterSpacing: '-0.03em',
-        color: 'var(--text-1)',
-        lineHeight: 1,
-      }}>
-        Eventli
-      </span>
-    </div>
-  )
-}
+import { Logo } from '@/components/auth/AuthParts'
 
 // ── Styled input wrapper ──────────────────────────────────────
 interface FieldProps {

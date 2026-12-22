@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react'
 import Button from '@/components/ui/Button'
+import LogoMark from '@/components/ui/Logo'
 import Icon from '@/components/ui/Icon'
 
 const DISMISSED_KEY = 'pwa-banner-dismissed'
@@ -58,18 +59,7 @@ export default function PWAInstallBanner() {
       borderRadius: 'var(--r-lg)',
       boxShadow: '0 8px 32px rgba(0,0,0,0.4)',
     }}>
-      <div style={{
-        width: 40,
-        height: 40,
-        borderRadius: 10,
-        background: 'var(--accent)',
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'center',
-        flexShrink: 0,
-      }}>
-        <Icon name="calendar" size={20} sw={2} style={{ color: 'var(--accent-text)' }} />
-      </div>
+      <LogoMark size={40} />
 
       <div style={{ flex: 1, minWidth: 0 }}>
         <p style={{ fontSize: 13.5, fontWeight: 700, color: 'var(--text-1)', margin: 0, lineHeight: 1.2 }}>

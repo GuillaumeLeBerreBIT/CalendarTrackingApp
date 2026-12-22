@@ -1,4 +1,6 @@
-import { useState, useRef, useCallback, useEffect, useMemo } from 'react'
+// Phone month as dots plus the selected day's list: an opt-in style (Profile > Appearance), never the default.
+// The page handles swiping between months.
+import { useState, useRef, useEffect, useMemo } from 'react'
 import type { CalEvent } from '@/types'
 import { eventDays } from '@/lib/calendarEvents'
 import Icon from '@/components/ui/Icon'
@@ -12,11 +14,6 @@ function toDateStr(d: Date): string {
   const m = String(d.getMonth() + 1).padStart(2, '0')
   const day = String(d.getDate()).padStart(2, '0')
   return `${y}-${m}-${day}`
-}
-
-/** Returns YYYY-MM for a Date */
-function toMonthKey(d: Date): string {
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`
 }
 
 /** Number of days in a month */
@@ -65,6 +62,9 @@ const DOW_LABELS = ['M', 'T', 'W', 'T', 'F', 'S', 'S']
 interface MobileMonthGridProps {
   /** Controlled current month — the component derives year/month from this */
   currentDate: Date
+  /** Selected day (YYYY-MM-DD); the page owns it so its "+" uses the same day */
+  selectedKey: string
+  onSelectDay: (dateStr: string) => void
   /** All filtered events (same list passed to FullCalendar on desktop) */
   events: CalEvent[]
   /** Called when user taps a calendar event row in the day panel */
@@ -80,6 +80,8 @@ interface MobileMonthGridProps {
 /* ─── MobileMonthGrid ────────────────────────────────────── */
 export default function MobileMonthGrid({
   currentDate,
+  selectedKey: selectedDateStr,
+  onSelectDay,
   events,
   onEventClick,
   onAddEvent,
@@ -87,29 +89,6 @@ export default function MobileMonthGrid({
   eventHex,
 }: MobileMonthGridProps) {
   const todayStr = toDateStr(new Date())
-  const [selectedDateStr, setSelectedDateStr] = useState<string>(
-    // Default: today if it's in the visible month, else first of month
-    () => {
-      const tStr = toDateStr(new Date())
-      const mKey = toMonthKey(currentDate)
-      if (tStr.startsWith(mKey)) return tStr
-      return toMonthKey(currentDate) + '-01'
-    }
-  )
-
-  // When the visible month changes (external nav), update selectedDateStr
-  // to remain valid in the new month
-  const prevMonthKey = useRef(toMonthKey(currentDate))
-  useEffect(() => {
-    const mKey = toMonthKey(currentDate)
-    if (mKey !== prevMonthKey.current) {
-      prevMonthKey.current = mKey
-      // If today is in the new month, select today; else first of month
-      const tStr = toDateStr(new Date())
-      setSelectedDateStr(tStr.startsWith(mKey) ? tStr : mKey + '-01')
-    }
-  }, [currentDate])
-
   const year = currentDate.getFullYear()
   const month = currentDate.getMonth()
   const cells = useMemo(() => buildMonthGrid(year, month), [year, month])
@@ -147,28 +126,6 @@ export default function MobileMonthGrid({
     weekday: 'long', day: 'numeric', month: 'long',
   })
 
-  /* ── Swipe gesture ────────────────────────────────────── */
-  // We report back to parent via onAddEvent/onEventClick; parent owns currentDate.
-  // Swipe here needs to call parent's navPrev/navNext. Since those aren't passed as
-  // props (they call calRef internally), we provide an onNavigate prop-style pattern
-  // via a separate prop pair below. But the spec says parent prev/next buttons still
-  // work — and the navPrev/navNext in CalendarPage already update currentDate when
-  // MobileMonthGrid is active (we'll patch that below). So swipe can dispatch the
-  // same logic by calling a passed-in callback.
-  // → We'll use touch events on the grid wrapper.
-
-  const touchStartX = useRef<number | null>(null)
-  const touchStartY = useRef<number | null>(null)
-
-  const handleTouchStart = useCallback((e: React.TouchEvent) => {
-    touchStartX.current = e.touches[0].clientX
-    touchStartY.current = e.touches[0].clientY
-  }, [])
-
-  // onNavigate prop — see CalendarPage integration below
-  // We'll expose it as prop
-  /* handled via props */
-
   /* ── Render ───────────────────────────────────────────── */
   return (
     <div style={{ display: 'flex', flexDirection: 'column', height: '100%', overflow: 'hidden' }}>
@@ -203,21 +160,6 @@ export default function MobileMonthGrid({
           gap: 0,
           touchAction: 'pan-y',
         }}
-        onTouchStart={handleTouchStart}
-        onTouchEnd={(e) => {
-          if (touchStartX.current == null || touchStartY.current == null) return
-          const dx = e.changedTouches[0].clientX - touchStartX.current
-          const dy = e.changedTouches[0].clientY - touchStartY.current
-          // Only trigger horizontal if dominant axis and threshold met
-          if (Math.abs(dx) > 40 && Math.abs(dx) > Math.abs(dy) * 1.5) {
-            // Dispatch custom event — CalendarPage listens for it
-            window.dispatchEvent(new CustomEvent('mobileGridSwipe', {
-              detail: { direction: dx < 0 ? 'next' : 'prev' },
-            }))
-          }
-          touchStartX.current = null
-          touchStartY.current = null
-        }}
       >
         {cells.map(({ dateStr, otherMonth }, i) => {
           const isToday = dateStr === todayStr
@@ -231,7 +173,7 @@ export default function MobileMonthGrid({
               key={dateStr}
               aria-label={dateStr}
               aria-pressed={isSelected}
-              onClick={() => setSelectedDateStr(dateStr)}
+              onClick={() => onSelectDay(dateStr)}
               style={{
                 display: 'flex',
                 flexDirection: 'column',

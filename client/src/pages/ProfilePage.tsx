@@ -7,7 +7,8 @@ import Icon from '@/components/ui/Icon'
 import Button from '@/components/ui/Button'
 import { Section, Segmented } from '@/components/ui/Primitives'
 import { readThemePref, setThemePref, parseThemePref, type ThemePref } from '@/lib/theme'
-import { Link } from 'react-router-dom'
+import { PHONE_MONTH_STYLES, parsePhoneMonthStyle, readPhoneMonthStyle, savePhoneMonthStyle } from '@/lib/phoneMonthStyle'
+import { Link, useLocation } from 'react-router-dom'
 import { subscribeToPush } from '@/lib/pushNotifications'
 import type { NotificationPrefs, ProfileStats } from '@/types'
 
@@ -139,9 +140,19 @@ function SettingsRow({ icon, title, subtitle, first = false }: SettingsRowProps)
 }
 
 // ── Page ──────────────────────────────────────────────────────────────────────
+const appearanceRow: React.CSSProperties = {
+  padding: '12px 16px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap',
+}
+
 export default function ProfilePage() {
   const { user, fetchMe, logout } = useAuthStore()
   const [themePref, setThemePrefState] = useState<ThemePref>(readThemePref)
+  const [phoneMonth, setPhoneMonth] = useState(readPhoneMonthStyle)
+  const { hash } = useLocation()
+  // The calendar's "Month view" row links straight to this setting
+  useEffect(() => {
+    if (hash === '#appearance') document.getElementById('appearance')?.scrollIntoView({ block: 'center' })
+  }, [hash])
   const [editing, setEditing] = useState(false)
   const [username, setUsername] = useState(user?.username ?? '')
   const [saving, setSaving] = useState(false)
@@ -1051,29 +1062,35 @@ export default function ProfilePage() {
 
       {/* Appearance — per device */}
       <Section title="Appearance">
-        <div style={{
-          background: 'var(--fill)',
-          borderRadius: 'var(--r-lg)',
-          padding: '12px 16px',
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'space-between',
-          gap: 12,
-          flexWrap: 'wrap',
-        }}>
-          <div>
-            <p style={{ fontSize: 14, fontWeight: 600, color: 'var(--text-1)' }}>Theme</p>
-            <p style={{ fontSize: 12.5, color: 'var(--text-3)' }}>Saved on this device</p>
+        <div id="appearance" style={{ background: 'var(--fill)', borderRadius: 'var(--r-lg)', overflow: 'hidden' }}>
+          <div style={appearanceRow}>
+            <div>
+              <p style={{ fontSize: 14, fontWeight: 600, color: 'var(--text-1)' }}>Theme</p>
+              <p style={{ fontSize: 12.5, color: 'var(--text-3)' }}>Saved on this device</p>
+            </div>
+            <Segmented
+              label="Theme"
+              options={[
+                { value: 'light', label: 'Light' },
+                { value: 'dark', label: 'Dark' },
+                { value: 'system', label: 'System' },
+              ]}
+              value={themePref}
+              onChange={(v) => { const p = parseThemePref(v); setThemePrefState(p); setThemePref(p) }}
+            />
           </div>
-          <Segmented
-            options={[
-              { value: 'light', label: 'Light' },
-              { value: 'dark', label: 'Dark' },
-              { value: 'system', label: 'System' },
-            ]}
-            value={themePref}
-            onChange={(v) => { const p = parseThemePref(v); setThemePrefState(p); setThemePref(p) }}
-          />
+          <div style={{ ...appearanceRow, borderTop: '1px solid var(--divider)' }}>
+            <div>
+              <p style={{ fontSize: 14, fontWeight: 600, color: 'var(--text-1)' }}>Month view on phone</p>
+              <p style={{ fontSize: 12.5, color: 'var(--text-3)' }}>Event titles on one or two lines, or dots</p>
+            </div>
+            <Segmented
+              label="Month view on phone"
+              options={PHONE_MONTH_STYLES}
+              value={phoneMonth}
+              onChange={(v) => { const s = parsePhoneMonthStyle(v); setPhoneMonth(s); savePhoneMonthStyle(s) }}
+            />
+          </div>
         </div>
       </Section>
 

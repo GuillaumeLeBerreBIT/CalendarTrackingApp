@@ -290,6 +290,13 @@ input::placeholder, textarea::placeholder { color: var(--text-3); opacity: 1; }
   animation: shimmer 1.4s ease-in-out infinite;
 }
 
+/* Calendar title on phones: short month below 380px so the header buttons fit */
+.month-short { display: none; }
+@media (max-width: 379px) {
+  .month-long  { display: none; }
+  .month-short { display: inline; }
+}
+
 /* ── Mobile safe-area support ─────────────────────────────── */
 .safe-bottom { padding-bottom: env(safe-area-inset-bottom, 0px); }
 .safe-top    { padding-top:    env(safe-area-inset-top,    0px); }
