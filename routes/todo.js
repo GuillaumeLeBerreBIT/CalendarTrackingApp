@@ -312,6 +312,29 @@ router.patch("/updateTask", authRequire, async (req, res) => {
   }
 });
 
+// DELETE /task/:taskId  (assignees go with it through the foreign key)
+router.delete("/task/:taskId", authRequire, async (req, res) => {
+  const taskId = parseInt(req.params.taskId, 10);
+  if (isNaN(taskId)) return res.status(400).json({ success: false, error: "Invalid task id." });
+
+  const { data: taskMeta } = await req.supabase
+    .from("task")
+    .select("task_list_id, task_list(groups_id)")
+    .eq("task_id", taskId)
+    .maybeSingle();
+  if (!taskMeta) return res.status(404).json({ success: false, error: "Task not found." });
+
+  if (!(await isGroupMember(req.supabase, req.cookies.userId, taskMeta.task_list?.groups_id))) {
+    return res.status(403).json({ success: false, error: "You do not have access to this task." });
+  }
+
+  const { data: deleted, error } = await req.supabase
+    .from("task").delete().eq("task_id", taskId).select("task_id");
+  if (error) return res.status(500).json({ success: false, error: error.message });
+  if (!deleted?.length) return res.status(404).json({ success: false, error: "Task not found." });
+  res.json({ success: true });
+});
+
 // PUT /task/:taskId/assignees  body: { userIds: string[] }
 // Replaces the task's assignees with the provided set (status 'assigned').
 router.put("/task/:taskId/assignees", authRequire, async (req, res) => {

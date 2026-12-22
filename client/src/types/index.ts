@@ -109,6 +109,8 @@ export interface CalEvent {
     dateOptions?: DateOption[]
     myVotes?: Record<number, Availability>
     totalGroupMembers?: number
+    /** Client only: this is one proposed date of the event with this id (see expandProposals) */
+    proposalOf?: string | number
     resolvedHex?: string | null
     /** Provenance: 'google' for events pulled from a Google calendar. */
     externalSource?: string | null
