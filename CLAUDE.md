@@ -129,10 +129,10 @@ client/
       PactModal.tsx      — Create group pact form (reward event + target)
       PactCelebration.tsx — CSS confetti on pact success
       PWAInstallBanner.tsx — beforeinstallprompt banner (dismissed via localStorage)
-      MobileMonthGrid.tsx — Phone month grid (dot per covered day + day list, weekend shading)
       MonthGrid.tsx      — Desktop month grid (own; replaced FullCalendar): multi-day events as one bar per week
                            spanning their days (lanes above the chips), chips for single days, +N more, weekends;
-                           `compact` = phone "Titles" month layout (default; Titles/Dots switch in the phone "…" sheet, eventli.mobileMonthLayout; weeks grow to fit their chips);
+                           `compact` = the phone month: event titles in every day, two lines, weeks grow to fit.
+                           Owner rule: the phone month always shows titles, never dots (Dots layout removed 2026-12);
                            tapping a day or "+N more" opens a day sheet with that day's events (past days too)
       DayPanel.tsx       — Desktop right panel: selected day's events; in Agenda view "Next up" = next day with events
       WeekStrip.tsx      — Phone Mon–Sun strip above the agenda
