@@ -18,7 +18,7 @@ interface Props {
 /** Vertical metrics (px). Header and lanes are fixed height so bars can sit over them. */
 const METRICS = {
   desktop: { padTop: 5, header: 26, lane: 22, bar: 20, font: 12, dayBox: 24 },
-  compact: { padTop: 3, header: 23, lane: 18, bar: 16, font: 10.5, dayBox: 22 },
+  compact: { padTop: 3, header: 23, lane: 18, bar: 16, font: 11, dayBox: 22 },
 }
 
 export function timeOf(ev: CalEvent): string {
@@ -49,18 +49,16 @@ export default function MonthGrid({ weeks, selectedKey, onSelectDay, onEventClic
       <div style={{
         flex: 1,
         minHeight: 0,
-        display: 'grid',
-        gridTemplateColumns: 'minmax(0, 1fr)',
-        // Phone "Titles": rows grow to fit their chips (nothing clipped) and the grid scrolls
-        // (each row at least an equal share of the screen, or 88px, whichever is taller)
-        gridTemplateRows: compact ? `repeat(${rows}, minmax(max(88px, calc(100% / ${rows})), auto))` : `repeat(${rows}, minmax(0, 1fr))`,
-        overflowY: compact ? 'auto' : undefined,
-        alignContent: compact ? 'start' : undefined,
+        // Phone "Titles": weeks share the height equally, but never shrink below their own
+        // chips (or 88px), so nothing is clipped and the grid scrolls instead.
+        ...(compact
+          ? { display: 'flex', flexDirection: 'column', overflowY: 'auto' }
+          : { display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', gridTemplateRows: `repeat(${rows}, minmax(0, 1fr))` }),
       }}>
         {weeks.map((week, w) => (
           <div key={w} style={{
             position: 'relative',
-            minHeight: 0,
+            ...(compact ? { flex: '1 0 0px', minHeight: 'min-content', gridAutoRows: 'minmax(88px, auto)' } : { minHeight: 0 }),
             display: 'grid',
             gridTemplateColumns: 'repeat(7, minmax(0, 1fr))',
             overflow: compact ? 'visible' : 'hidden',
@@ -177,7 +175,6 @@ function DayCell({ cell: c, index: i, lanes, selected, compact, m, onSelectDay, 
             justifyContent: 'center',
             background: selected ? 'var(--accent)' : 'transparent',
             color: selected ? 'var(--accent-text)' : (c.inMonth ? 'var(--text-1)' : 'var(--text-3)'),
-            opacity: c.inMonth || selected ? 1 : 0.6,
             cursor: 'pointer',
           }}
         >
@@ -203,7 +200,7 @@ function DayCell({ cell: c, index: i, lanes, selected, compact, m, onSelectDay, 
                   flexShrink: 0, padding: '1px 3px', border: 'none',
                   borderLeft: `2px ${tentative ? 'dashed' : 'solid'} ${color}`, borderRadius: 3,
                   background: ev.allDay ? `color-mix(in srgb, ${color} 18%, var(--bg))` : 'var(--fill)',
-                  color: 'var(--text-1)', fontSize: 10.5, fontWeight: 500, lineHeight: '13px', textAlign: 'left',
+                  color: 'var(--text-1)', fontSize: m.font, fontWeight: 500, lineHeight: '13px', textAlign: 'left',
                   overflow: 'hidden', wordBreak: 'normal', overflowWrap: 'normal', minWidth: 0,
                   opacity: tentative ? 0.6 : 1, cursor: 'pointer',
                 }}

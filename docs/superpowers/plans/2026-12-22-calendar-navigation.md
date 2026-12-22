@@ -29,27 +29,27 @@ the selected day for every layout.
 **Produces:** `nextDayWithEvents(events: CalEvent[], afterKey: string): string | null`;
 `dayForMonth(year: number, month0: number, todayKey: string): string` (today in the current month, else the 1st)
 
-- [ ] Failing tests, implement, pass, commit
+- [x] Failing tests, implement, pass, commit
 
 ### Task 2: Phone calendar
 
 **Files:** `CalendarPage.tsx`, `MobileMonthGrid.tsx`, `MonthGrid.tsx`
 
-- [ ] `shiftMonth` also selects `dayForMonth(...)`
-- [ ] Header row (title, prev, next, bell, more) and second row (Month | Agenda, Today)
-- [ ] Titles | Dots moves to the "…" sheet as "Month layout"; "Go to today" leaves it
-- [ ] `MobileMonthGrid` takes `selectedKey` / `onSelectDay` instead of its own state
-- [ ] + always passes `selectedKey`; tiles 11px; out-of-month dates full opacity
+- [x] `shiftMonth` also selects `dayForMonth(...)`
+- [x] Header row (title, prev, next, bell, more) and second row (Month | Agenda, Today)
+- [x] Titles | Dots moves to the "…" sheet as "Month layout"; "Go to today" leaves it
+- [x] `MobileMonthGrid` takes `selectedKey` / `onSelectDay` instead of its own state
+- [x] + always passes `selectedKey`; tiles 11px; out-of-month dates full opacity
 
 ### Task 3: Laptop
 
 **Files:** `AppShell.tsx`, `CalendarPage.tsx`, `DayPanel.tsx`
 
-- [ ] `PLAN_ITEMS` group in the sidebar; remove the two bare header icons
-- [ ] `DayPanel` gets `kicker` and `emptyText`; agenda view shows "Next up"
+- [x] `PLAN_ITEMS` group in the sidebar; remove the two bare header icons
+- [x] `DayPanel` gets `kicker` and `emptyText`; agenda view shows "Next up"
 
 ### Task 4: Verify and document
 
-- [ ] `npm test`, `npm run typecheck`, client build
-- [ ] Browser check at 360, 390 and 1440px, light and dark
-- [ ] Update `CLAUDE.md`
+- [x] `npm test`, `npm run typecheck`, client build
+- [x] Browser check at 360, 390 and 1440px, light and dark
+- [x] Update `CLAUDE.md`

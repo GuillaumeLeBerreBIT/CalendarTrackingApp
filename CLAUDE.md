@@ -105,7 +105,7 @@ client/
         Sheet.tsx        — Sheet (bottom sheet on phone, right inspector on desktop; `confirmLabel` gives the
                            board's "Cancel · Title · Add" header, `header` replaces it), Disclosure
                            (folded optional section), SheetDialog (Sheet + padded body for small forms)
-      AppShell.tsx       — Desktop sidebar ("eventli" wordmark, nav, #sidebar-slot that pages portal into —
+      AppShell.tsx       — Desktop sidebar ("eventli" wordmark, nav, "Plan" group = Routines + Countdowns, #sidebar-slot that pages portal into —
                            the calendar filter lives there) + phone bottom nav (no top bar) + PWAInstallBanner
       ProtectedRoute.tsx — Checks auth via fetchMe(), redirects to /login if needed
       EventModal.tsx     — Event view in a Sheet (board PhoneWishlist): "‹ Calendar" row, hero, meta rows,
@@ -123,9 +123,9 @@ client/
       MobileMonthGrid.tsx — Phone month grid (dot per covered day + day list, weekend shading)
       MonthGrid.tsx      — Desktop month grid (own; replaced FullCalendar): multi-day events as one bar per week
                            spanning their days (lanes above the chips), chips for single days, +N more, weekends;
-                           `compact` = phone "Titles" month layout (default; Dots/Titles switch, eventli.mobileMonthLayout);
+                           `compact` = phone "Titles" month layout (default; Titles/Dots switch in the phone "…" sheet, eventli.mobileMonthLayout; weeks grow to fit their chips);
                            tapping a day or "+N more" opens a day sheet with that day's events (past days too)
-      DayPanel.tsx       — Desktop right panel: selected day's events + calendar filter
+      DayPanel.tsx       — Desktop right panel: selected day's events; in Agenda view "Next up" = next day with events
       WeekStrip.tsx      — Phone Mon–Sun strip above the agenda
       OnboardingWizard.tsx — First-run wizard (hasCompletedOnboarding)
       CommentThread.tsx  — Self-contained event comment thread
@@ -138,7 +138,7 @@ client/
       design.ts          — Group color map, design constants
       lists.ts           — splitPasted() (paste → items), isSafeLink(), splitDone()
       allDayDates.ts     — addDaysStr + inclusive ↔ exclusive all-day end helpers
-      monthGrid.ts       — buildMonthWeeks() (weeks with bars + chips), buildMonthGrid() (flat cells), weekKeys(), eventsOnDay(), isWeekendKey()
+      monthGrid.ts       — buildMonthWeeks() (weeks with bars + chips), buildMonthGrid() (flat cells), weekKeys(), eventsOnDay(), nextDayWithEvents(), dayForMonth(), isWeekendKey()
       theme.ts           — per-device theme preference (light/dark/system)
       calendarEvents.ts  — Calendar event normalisation,
                            day coverage, agenda bucketing, fetch window
@@ -149,13 +149,14 @@ client/
       pushNotifications.ts — subscribeToPush() — VAPID key fetch + browser subscribe
     pages/
       CalendarPage.tsx   — Own month grid + day panel (desktop), week strip + agenda (phone), group filter,
-                           event color theming, mobile 2-row header, locked events
+                           event color theming, phone 2-row header (month + prev/next, then Month | Agenda + Today), locked events;
+                           changing month selects today or the 1st, so + always uses a visible day
       GroupsPage.tsx     — Group cards grid + create group modal
       GroupDetailPage.tsx— Group detail: members, events, tasks, pacts, challenges
       TodoPage.tsx       — Task lists with progress bars and task management
       HabitsPage.tsx     — Personal habits: streak, heatmap, weekly arc (XP UI removed; backend still tracks)
-      RoutinesPage.tsx   — Weekly routines (swim Mon/Tue…): list, quick-create sheet, stop/delete; reached from Calendar header
-      CountdownsPage.tsx — Milestone countdowns (trips, big events) — reached from Calendar header; /timers redirects here
+      RoutinesPage.tsx   — Weekly routines (swim Mon/Tue…): list, quick-create sheet, stop/delete; reached from the sidebar ("Plan") or the phone calendar's "…" sheet
+      CountdownsPage.tsx — Milestone countdowns (trips, big events) — reached like Routines; /timers redirects here
       ProfilePage.tsx    — Profile, stats, notification prefs + push enable,
                            calendar sync (subscribe link + .ics import)
       NotificationsPage.tsx — In-app notification list (bell badge in AppShell)

@@ -10,7 +10,7 @@ import DayPanel from '@/components/DayPanel'
 import WeekStrip from '@/components/WeekStrip'
 import { addDaysStr } from '@/lib/allDayDates'
 import { normalizeApiEvent, agendaDayKey, eventWindow } from '@/lib/calendarEvents'
-import { buildMonthWeeks, eventsOnDay } from '@/lib/monthGrid'
+import { buildMonthWeeks, dayForMonth, eventsOnDay, nextDayWithEvents } from '@/lib/monthGrid'
 import Button, { IconButton } from '@/components/ui/Button'
 import { Segmented } from '@/components/ui/Primitives'
 import { createPortal } from 'react-dom'
@@ -460,6 +460,9 @@ export default function CalendarPage() {
     [currentDate, filteredEvents, todayKey],
   )
   const selectedDayEvents = useMemo(() => eventsOnDay(filteredEvents, selectedKey), [filteredEvents, selectedKey])
+  // Desktop agenda: the list already starts at today, so the panel looks ahead instead.
+  const nextUpKey = useMemo(() => nextDayWithEvents(filteredEvents, todayKey), [filteredEvents, todayKey])
+  const nextUpEvents = useMemo(() => (nextUpKey ? eventsOnDay(filteredEvents, nextUpKey) : []), [filteredEvents, nextUpKey])
   const colorOf = useCallback((ev: CalEvent) => eventHex(ev.extendedProps as Record<string, unknown>), [])
 
   // Selecting a day in another month moves the month (and the fetch window) with it.
@@ -473,6 +476,7 @@ export default function CalendarPage() {
 
   // Month label
   const monthLabel = currentDate.toLocaleDateString('en-US', { month: 'long' })
+  const monthShort = currentDate.toLocaleDateString('en-US', { month: 'short' })
   const yearLabel = currentDate.getFullYear()
 
   // Live region stays mounted so the transition is announced; the dot is decorative.
@@ -495,8 +499,11 @@ export default function CalendarPage() {
     </>
   )
 
+  // The selected day moves along, so "+" never adds to a day that is off screen.
   function shiftMonth(delta: number) {
-    setCurrentDate(d => new Date(d.getFullYear(), d.getMonth() + delta, 1))
+    const d = new Date(currentDate.getFullYear(), currentDate.getMonth() + delta, 1)
+    setCurrentDate(d)
+    setSelectedKey(dayForMonth(d.getFullYear(), d.getMonth(), todayKey))
   }
   const navPrev = () => shiftMonth(-1)
   const navNext = () => shiftMonth(1)
@@ -544,21 +551,32 @@ export default function CalendarPage() {
       <div style={{ flex: 1, display: 'flex', flexDirection: 'column', minWidth: 0, overflow: 'hidden' }}>
 
         {/* Header */}
-        {isMobile ? (
-          <header style={{ display: 'flex', alignItems: 'center', gap: 2, padding: '12px 8px 4px 16px', flexShrink: 0 }}>
-            <h1 style={{ flex: 1, fontSize: 22, fontWeight: 700, color: 'var(--text-1)', margin: 0, letterSpacing: '-0.02em' }}>
-              {monthLabel} <span style={{ color: 'var(--text-3)', fontWeight: 500 }}>{yearLabel}</span>
+        {isMobile ? (<>
+          <header style={{ display: 'flex', alignItems: 'center', padding: '12px 8px 4px 16px', flexShrink: 0 }}>
+            <h1 style={{ flex: 1, minWidth: 0, fontSize: 22, fontWeight: 700, color: 'var(--text-1)', margin: 0, letterSpacing: '-0.02em', whiteSpace: 'nowrap' }}>
+              <span className="month-long">{monthLabel}</span><span className="month-short">{monthShort}</span>{' '}
+              <span style={{ color: 'var(--text-3)', fontWeight: 500 }}>{yearLabel}</span>
             </h1>
             {refreshIndicator}
-            <IconButton
-              name={calView === 'agenda' ? 'grid' : 'list'}
-              size={44} isz={20}
-              title={calView === 'agenda' ? 'Month view' : 'Agenda view'}
-              onClick={() => setCalView(calView === 'agenda' ? 'month' : 'agenda')}
-            />
+            <IconButton name="chevL" size={44} isz={18} title="Previous month" onClick={navPrev} />
+            <IconButton name="chevR" size={44} isz={18} title="Next month" onClick={navNext} />
             <IconButton name="bell" size={44} isz={20} title="Notifications" badge={unread > 0} onClick={() => navigate('/notifications')} />
             <IconButton name="dots" size={44} isz={20} title="More" onClick={() => setMoreOpen(true)} />
           </header>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '0 16px 8px', flexShrink: 0 }}>
+            <div style={{ flex: 1, minWidth: 0 }}>
+              <Segmented
+                full
+                size="md"
+                label="Calendar view"
+                options={[{ value: 'month', label: 'Month' }, { value: 'agenda', label: 'Agenda' }]}
+                value={calView}
+                onChange={(v) => setCalView(v as CalView)}
+              />
+            </div>
+            <Button variant="secondary" onClick={navToday}>Today</Button>
+          </div>
+        </>
         ) : (
           <div style={{
             padding: '12px 16px 12px 20px',
@@ -586,8 +604,6 @@ export default function CalendarPage() {
               onChange={v => setCalView(v as CalView)}
               size="sm"
             />
-            <IconButton name="repeat" size={36} isz={17} title="Routines" onClick={() => navigate('/routines')} />
-            <IconButton name="hourglass" size={36} isz={17} title="Countdowns" onClick={() => navigate('/countdowns')} />
             <Button variant="primary" icon="plus" onClick={() => openCreate(selectedKey)}>New event</Button>
           </div>
         )}
@@ -615,16 +631,8 @@ export default function CalendarPage() {
 
         {/* Calendar area */}
         {!loading && (isMobile ? (
-          calView === 'month' ? (<>
-            <div style={{ padding: '0 16px 8px', flexShrink: 0 }}>
-              <Segmented
-                label="Month layout"
-                options={[{ value: 'detailed', label: 'Titles' }, { value: 'compact', label: 'Dots' }]}
-                value={mobileLayout}
-                onChange={(v) => setMobileLayout(v as MobileLayout)}
-              />
-            </div>
-            {mobileLayout === 'detailed' ? (
+          calView === 'month' ? (
+            mobileLayout === 'detailed' ? (
               <div
                 style={{ flex: 1, minHeight: 0, display: 'flex', touchAction: 'pan-y' }}
                 onTouchStart={(e) => { touchX.current = e.touches[0].clientX }}
@@ -647,14 +655,16 @@ export default function CalendarPage() {
             ) : (
             <MobileMonthGrid
               currentDate={currentDate}
+              selectedKey={selectedKey}
+              onSelectDay={selectDay}
               events={filteredEvents}
               onEventClick={handleAgendaEventClick}
               onAddEvent={handleGridAddEvent}
               currentUserId={currentUserId}
               eventHex={eventHex}
             />
-            )}
-          </>) : (
+            )
+          ) : (
             <>
               <WeekStrip
                 selectedKey={selectedKey}
@@ -691,8 +701,9 @@ export default function CalendarPage() {
               </div>
             )}
             <DayPanel
-              dateKey={selectedKey}
-              events={selectedDayEvents}
+              {...(calView === 'agenda'
+                ? { dateKey: nextUpKey, events: nextUpEvents, kicker: 'Next up', emptyText: 'Nothing else coming up.' }
+                : { dateKey: selectedKey, events: selectedDayEvents })}
               onEventClick={handleAgendaEventClick}
               onAdd={() => openCreate(selectedKey)}
               colorOf={colorOf}
@@ -724,14 +735,27 @@ export default function CalendarPage() {
           )
         })()}
 
-        {/* Phone: "more" — today, calendars, routines, countdowns */}
+        {/* Phone: "more" — routines, countdowns, month layout, calendars */}
         {isMobile && moreOpen && (
           <Sheet title="Calendar" onClose={() => setMoreOpen(false)}>
             <div style={{ padding: '12px 16px 24px', display: 'flex', flexDirection: 'column', gap: 16 }}>
               <InsetGroup>
-                <InsetRow first label="Go to today" chevron onClick={() => { navToday(); setMoreOpen(false) }} />
-                <InsetRow label="Routines" chevron onClick={() => navigate('/routines')} />
+                <InsetRow first label="Routines" chevron onClick={() => navigate('/routines')} />
                 <InsetRow label="Countdowns" chevron onClick={() => navigate('/countdowns')} />
+              </InsetGroup>
+              <InsetGroup>
+                <InsetRow
+                  first
+                  label="Month layout"
+                  value={
+                    <Segmented
+                      label="Month layout"
+                      options={[{ value: 'detailed', label: 'Titles' }, { value: 'compact', label: 'Dots' }]}
+                      value={mobileLayout}
+                      onChange={(v) => setMobileLayout(v as MobileLayout)}
+                    />
+                  }
+                />
               </InsetGroup>
               <InsetGroup style={{ padding: '0 4px 6px' }}>
                 <GroupFilterPanel groups={groups} events={events} activeGroups={activeGroups} onToggle={toggleGroup} />
@@ -745,7 +769,7 @@ export default function CalendarPage() {
           <button
             type="button"
             aria-label="New event"
-            onClick={() => openCreate(calView === 'agenda' ? selectedKey : undefined)}
+            onClick={() => openCreate(selectedKey)}
             style={{
               position: 'fixed',
               right: 16,

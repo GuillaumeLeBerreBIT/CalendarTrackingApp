@@ -14,11 +14,6 @@ function toDateStr(d: Date): string {
   return `${y}-${m}-${day}`
 }
 
-/** Returns YYYY-MM for a Date */
-function toMonthKey(d: Date): string {
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`
-}
-
 /** Number of days in a month */
 function daysInMonth(year: number, month: number): number {
   return new Date(year, month + 1, 0).getDate()
@@ -65,6 +60,9 @@ const DOW_LABELS = ['M', 'T', 'W', 'T', 'F', 'S', 'S']
 interface MobileMonthGridProps {
   /** Controlled current month — the component derives year/month from this */
   currentDate: Date
+  /** Selected day (YYYY-MM-DD); the page owns it so its "+" uses the same day */
+  selectedKey: string
+  onSelectDay: (dateStr: string) => void
   /** All filtered events (same list passed to FullCalendar on desktop) */
   events: CalEvent[]
   /** Called when user taps a calendar event row in the day panel */
@@ -80,6 +78,8 @@ interface MobileMonthGridProps {
 /* ─── MobileMonthGrid ────────────────────────────────────── */
 export default function MobileMonthGrid({
   currentDate,
+  selectedKey: selectedDateStr,
+  onSelectDay,
   events,
   onEventClick,
   onAddEvent,
@@ -87,29 +87,6 @@ export default function MobileMonthGrid({
   eventHex,
 }: MobileMonthGridProps) {
   const todayStr = toDateStr(new Date())
-  const [selectedDateStr, setSelectedDateStr] = useState<string>(
-    // Default: today if it's in the visible month, else first of month
-    () => {
-      const tStr = toDateStr(new Date())
-      const mKey = toMonthKey(currentDate)
-      if (tStr.startsWith(mKey)) return tStr
-      return toMonthKey(currentDate) + '-01'
-    }
-  )
-
-  // When the visible month changes (external nav), update selectedDateStr
-  // to remain valid in the new month
-  const prevMonthKey = useRef(toMonthKey(currentDate))
-  useEffect(() => {
-    const mKey = toMonthKey(currentDate)
-    if (mKey !== prevMonthKey.current) {
-      prevMonthKey.current = mKey
-      // If today is in the new month, select today; else first of month
-      const tStr = toDateStr(new Date())
-      setSelectedDateStr(tStr.startsWith(mKey) ? tStr : mKey + '-01')
-    }
-  }, [currentDate])
-
   const year = currentDate.getFullYear()
   const month = currentDate.getMonth()
   const cells = useMemo(() => buildMonthGrid(year, month), [year, month])
@@ -231,7 +208,7 @@ export default function MobileMonthGrid({
               key={dateStr}
               aria-label={dateStr}
               aria-pressed={isSelected}
-              onClick={() => setSelectedDateStr(dateStr)}
+              onClick={() => onSelectDay(dateStr)}
               style={{
                 display: 'flex',
                 flexDirection: 'column',

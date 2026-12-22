@@ -15,6 +15,12 @@ const NAV_ITEMS = [
   { to: '/habits',    label: 'Habits',           short: 'Habits',   icon: 'flame',    exact: false },
 ] as const
 
+// Desktop sidebar group under the main nav; on the phone these live in the calendar's "…" sheet.
+const PLAN_ITEMS = [
+  { to: '/routines',   label: 'Routines',   icon: 'repeat',    exact: false },
+  { to: '/countdowns', label: 'Countdowns', icon: 'hourglass', exact: false },
+] as const
+
 const MOBILE_NAV = [
   ...NAV_ITEMS,
   { to: '/profile', label: 'Me', short: 'Me', icon: 'profile', exact: false },
@@ -91,6 +97,21 @@ export default function AppShell() {
   useEffect(() => { fetchNotifications() }, [fetchNotifications, location.pathname])
 
   // ── Desktop sidebar ─────────────────────────────────────────
+  const navButton = ({ to, label, icon, exact }: (typeof NAV_ITEMS | typeof PLAN_ITEMS)[number]) => {
+    const isActive = exact ? location.pathname === to : location.pathname.startsWith(to)
+    return (
+      <button
+        key={to}
+        className={`nav-item${isActive ? ' nav-item--on' : ''}`}
+        aria-current={isActive ? 'page' : undefined}
+        onClick={() => navigate(to)}
+      >
+        <Icon name={icon} size={18} />
+        {label}
+      </button>
+    )
+  }
+
   const Sidebar = (
     <aside style={{
       width: 220,
@@ -112,21 +133,11 @@ export default function AppShell() {
 
       {/* Nav */}
       <nav style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
-        {NAV_ITEMS.map(({ to, label, icon, exact }) => {
-          const isActive = exact
-            ? location.pathname === to
-            : location.pathname.startsWith(to)
-          return (
-            <button
-              key={to}
-              className={`nav-item${isActive ? ' nav-item--on' : ''}`}
-              onClick={() => navigate(to)}
-            >
-              <Icon name={icon} size={18} />
-              {label}
-            </button>
-          )
-        })}
+        {NAV_ITEMS.map(navButton)}
+        <div id="nav-plan" style={{ fontSize: 12, fontWeight: 600, color: 'var(--text-3)', padding: '16px 10px 6px' }}>Plan</div>
+        <div role="group" aria-labelledby="nav-plan" style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
+          {PLAN_ITEMS.map(navButton)}
+        </div>
       </nav>
 
       {/* Pages can portal sidebar content here (the calendar filter) */}

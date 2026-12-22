@@ -94,6 +94,11 @@ Dates outside the current month use `--text-3` at full opacity.
 - `AppShell`: a `PLAN_ITEMS` list rendered with the existing `nav-item` class.
 - Colours come from the existing tokens, so light and dark both follow.
 
+## Found while building
+
+- Busy weeks on phone overlapped the week below (already the case before this work). Weeks now grow to fit their tiles.
+- The Dots layout kept its own selected day; the page now owns it, so + uses it there too.
+
 ## Edge cases
 
 - Previous/next in phone Agenda selects the 1st of the new month, or today when it is the current month.
