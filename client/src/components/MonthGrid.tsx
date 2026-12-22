@@ -13,6 +13,8 @@ interface Props {
   colorOf: (ev: CalEvent) => string
   /** Phone "Titles" layout: tighter cells, title-only chips */
   compact?: boolean
+  /** compact only: titles wrap to two lines instead of running off on one */
+  twoLines?: boolean
 }
 
 /** Vertical metrics (px). Header and lanes are fixed height so bars can sit over them. */
@@ -29,7 +31,7 @@ export function isTentative(ev: CalEvent): boolean {
   return ev.extendedProps?.status === 'tentative'
 }
 
-export default function MonthGrid({ weeks, selectedKey, onSelectDay, onEventClick, colorOf, compact = false }: Props) {
+export default function MonthGrid({ weeks, selectedKey, onSelectDay, onEventClick, colorOf, compact = false, twoLines = false }: Props) {
   const rows = weeks.length
   const m = compact ? METRICS.compact : METRICS.desktop
   return (
@@ -71,6 +73,7 @@ export default function MonthGrid({ weeks, selectedKey, onSelectDay, onEventClic
                 lanes={week.lanes}
                 selected={c.key === selectedKey}
                 compact={compact}
+                twoLines={twoLines}
                 m={m}
                 onSelectDay={onSelectDay}
                 onEventClick={onEventClick}
@@ -132,13 +135,14 @@ interface DayCellProps {
   lanes: number
   selected: boolean
   compact: boolean
+  twoLines: boolean
   m: typeof METRICS.desktop
   onSelectDay: (key: string) => void
   onEventClick: (ev: CalEvent) => void
   colorOf: (ev: CalEvent) => string
 }
 
-function DayCell({ cell: c, index: i, lanes, selected, compact, m, onSelectDay, onEventClick, colorOf }: DayCellProps) {
+function DayCell({ cell: c, index: i, lanes, selected, compact, twoLines, m, onSelectDay, onEventClick, colorOf }: DayCellProps) {
   return (
     <div
       onClick={() => onSelectDay(c.key)}
@@ -196,7 +200,10 @@ function DayCell({ cell: c, index: i, lanes, selected, compact, m, onSelectDay, 
                 onClick={(e) => { e.stopPropagation(); onEventClick(ev) }}
                 title={ev.title}
                 style={{
-                  display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical',
+                  // One line is cut at the edge without "…", so more of the title's start stays readable
+                  ...(twoLines
+                    ? { display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical' as const }
+                    : { display: 'block', whiteSpace: 'nowrap' as const }),
                   flexShrink: 0, padding: '1px 3px', border: 'none',
                   borderLeft: `2px ${tentative ? 'dashed' : 'solid'} ${color}`, borderRadius: 3,
                   background: ev.allDay ? `color-mix(in srgb, ${color} 18%, var(--bg))` : 'var(--fill)',

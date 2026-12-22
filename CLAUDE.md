@@ -129,10 +129,12 @@ client/
       PactModal.tsx      — Create group pact form (reward event + target)
       PactCelebration.tsx — CSS confetti on pact success
       PWAInstallBanner.tsx — beforeinstallprompt banner (dismissed via localStorage)
+      MobileMonthGrid.tsx — Phone month as dots + day list, only when picked in settings
       MonthGrid.tsx      — Desktop month grid (own; replaced FullCalendar): multi-day events as one bar per week
                            spanning their days (lanes above the chips), chips for single days, +N more, weekends;
                            `compact` = the phone month: event titles in every day, two lines, weeks grow to fit.
-                           Owner rule: the phone month always shows titles, never dots (Dots layout removed 2026-12);
+                           Default is one line, cut at the edge; `twoLines` and dots are opt-in per device
+                           (Profile > Appearance). Owner rule: titles stay the default, never dots;
                            tapping a day or "+N more" opens a day sheet with that day's events (past days too)
       DayPanel.tsx       — Desktop right panel: selected day's events; in Agenda view "Next up" = next day with events
       WeekStrip.tsx      — Phone Mon–Sun strip above the agenda
@@ -150,6 +152,7 @@ client/
       monthGrid.ts       — buildMonthWeeks() (weeks with bars + chips), buildMonthGrid() (flat cells), weekKeys(), eventsOnDay(), nextDayWithEvents(), dayForMonth(), isWeekendKey()
       dateVotes.ts       — applyVote(), bestOption(), needsMyVote() for date voting
       taskBuckets.ts     — bucketTasks() (overdue counts as Today, undated goes last in Later), dueLabel()
+      phoneMonthStyle.ts — per-device phone month style (one-line default / two-lines / dots)
       theme.ts           — per-device theme preference (light/dark/system)
       calendarEvents.ts  — Calendar event normalisation,
                            day coverage, agenda bucketing, fetch window,

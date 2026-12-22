@@ -5,6 +5,8 @@ import type { CalEvent, DateSelection, Group } from '@/types'
 import EventModal from '@/components/EventModal'
 import EventFormModal from '@/components/EventFormModal'
 import MonthGrid from '@/components/MonthGrid'
+import MobileMonthGrid from '@/components/MobileMonthGrid'
+import { PHONE_MONTH_STYLES, readPhoneMonthStyle } from '@/lib/phoneMonthStyle'
 import DayPanel from '@/components/DayPanel'
 import WeekStrip from '@/components/WeekStrip'
 import { addDaysStr } from '@/lib/allDayDates'
@@ -286,6 +288,7 @@ export default function CalendarPage() {
   const [moreOpen, setMoreOpen] = useState(false)
   // Phone month: tapping a day (or "+N more") lists that day's events in a sheet
   const [daySheetKey, setDaySheetKey] = useState<string | null>(null)
+  const [phoneStyle] = useState(readPhoneMonthStyle)
   const touchX = useRef<number | null>(null)
   const unread = useNotificationStore(st => st.unread)
   // Desktop: the calendar filter lives in the app sidebar (AppShell renders #sidebar-slot)
@@ -432,7 +435,7 @@ export default function CalendarPage() {
     () => buildMonthWeeks(currentDate.getFullYear(), currentDate.getMonth(), filteredEvents, todayKey),
     [currentDate, filteredEvents, todayKey],
   )
-  // Phone month always shows event titles in the days (owner rule, never dots): 3 chips, then "+N more" (rows grow to fit)
+  // Phone month shows event titles in the days unless Dots was picked in settings: 3 chips, then "+N more" (rows grow to fit)
   const phoneMonthWeeks = useMemo(
     () => buildMonthWeeks(currentDate.getFullYear(), currentDate.getMonth(), filteredEvents, todayKey, 3),
     [currentDate, filteredEvents, todayKey],
@@ -611,7 +614,7 @@ export default function CalendarPage() {
         {!loading && (isMobile ? (
           calView === 'month' ? (
               <div
-                style={{ flex: 1, minHeight: 0, display: 'flex', touchAction: 'pan-y' }}
+                style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', touchAction: 'pan-y' }}
                 onTouchStart={(e) => { touchX.current = e.touches[0].clientX }}
                 onTouchEnd={(e) => {
                   if (touchX.current === null) return
@@ -620,14 +623,26 @@ export default function CalendarPage() {
                   if (Math.abs(dx) > 60) { if (dx < 0) navNext(); else navPrev() }
                 }}
               >
-                <MonthGrid
+                {phoneStyle === 'dots' ? (
+                  <MobileMonthGrid
+                    currentDate={currentDate}
+                    selectedKey={selectedKey}
+                    onSelectDay={selectDay}
+                    events={filteredEvents}
+                    onEventClick={handleAgendaEventClick}
+                    onAddEvent={handleGridAddEvent}
+                    currentUserId={currentUserId}
+                    eventHex={eventHex}
+                  />
+                ) : <MonthGrid
                   compact
+                  twoLines={phoneStyle === 'two-lines'}
                   weeks={phoneMonthWeeks}
                   selectedKey={selectedKey}
                   onSelectDay={(key) => { selectDay(key); setDaySheetKey(key) }}
                   onEventClick={handleAgendaEventClick}
                   colorOf={colorOf}
-                />
+                />}
               </div>
           ) : (
             <>
@@ -707,6 +722,7 @@ export default function CalendarPage() {
               <InsetGroup>
                 <InsetRow first label="Routines" chevron onClick={() => navigate('/routines')} />
                 <InsetRow label="Countdowns" chevron onClick={() => navigate('/countdowns')} />
+                <InsetRow label="Month view" value={PHONE_MONTH_STYLES.find(s => s.value === phoneStyle)?.label} chevron onClick={() => navigate('/profile#appearance')} />
               </InsetGroup>
               <InsetGroup style={{ padding: '0 4px 6px' }}>
                 <GroupFilterPanel groups={groups} events={events} activeGroups={activeGroups} onToggle={toggleGroup} />
