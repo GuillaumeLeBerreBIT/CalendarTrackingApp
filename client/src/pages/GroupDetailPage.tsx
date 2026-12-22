@@ -3,13 +3,12 @@ import { fieldStyle } from '@/components/ui/Controls'
 import { SheetDialog as Modal } from '@/components/ui/Sheet'
 import { useParams, useNavigate } from 'react-router-dom'
 import api from '@/api/client'
-import CountdownPill from '@/components/CountdownPill'
-import type { Member, CalEvent, TaskList, Task, GroupChallenge, Pact, Availability } from '@/types'
+import type { Member, CalEvent, TaskList, GroupChallenge, Pact } from '@/types'
 import { useAuthStore } from '@/store/authStore'
 import Icon from '@/components/ui/Icon'
 import { Avatar, AvatarStack } from '@/components/ui/Avatar'
-import Button from '@/components/ui/Button'
-import { Tag, Section, Empty, Progress, Segmented } from '@/components/ui/Primitives'
+import Button, { IconButton } from '@/components/ui/Button'
+import { Section, Empty, Progress, Segmented } from '@/components/ui/Primitives'
 import { QRCodeSVG } from 'qrcode.react'
 import { groupColorById } from './GroupsPage'
 import GroupDeletePreview from '@/components/GroupDeletePreview'
@@ -17,22 +16,18 @@ import EventFormModal from '@/components/EventFormModal'
 import GroupChallengeCard from '@/components/GroupChallengeCard'
 import PactModal from '@/components/PactModal'
 import PactCelebration from '@/components/PactCelebration'
-import CommentThread from '@/components/CommentThread'
-
-// Max candidate date slots per tentative event (mirrors MAX_DATE_OPTIONS on the backend).
-const MAX_DATE_OPTIONS = 6
-
-// ── Shared helpers ────────────────────────────────────────────────────────────
-
-// Availability voting pills (yes / maybe / no) — colours mirror RsvpPill.
-const AVAILABILITY_PILLS: { value: Availability; label: string; title: string; color: string; bg: string }[] = [
-  { value: 'yes',   label: '✓',  title: 'I can make it',   color: 'var(--g-work)',   bg: 'rgba(34,211,170,0.12)' },
-  { value: 'maybe', label: '~',  title: 'Maybe',           color: 'var(--g-family)', bg: 'rgba(245,158,11,0.12)' },
-  { value: 'no',    label: '✕',  title: "Can't make it",   color: 'var(--text-2)',   bg: 'var(--surface-3)' },
-]
+import EventModal from '@/components/EventModal'
+import TaskBoard from '@/components/TaskBoard'
+import Menu from '@/components/ui/Menu'
+import { needsMyVote } from '@/lib/dateVotes'
 
 const inputStyle: React.CSSProperties = fieldStyle
 
+
+/** How many upcoming events to list before "Show more" */
+const EVENTS_STEP = 10
+
+const swatch: React.CSSProperties = { width: 44, height: 44, padding: 4, border: '1px solid var(--border-2)', borderRadius: 10, background: 'none', cursor: 'pointer', flexShrink: 0 }
 
 // ── Activity feed ─────────────────────────────────────────────────────────────
 interface GroupHabit {
@@ -94,10 +89,15 @@ function ActivityRow({ item }: { item: ActivityItem }) {
 }
 
 // ── Main page ─────────────────────────────────────────────────────────────────
-type Tab = 'overview' | 'events' | 'tasks' | 'members'
+type Tab = 'events' | 'tasks' | 'pacts' | 'members'
 
+/** Another group = a fresh page, so nothing of the previous one stays on screen */
 export default function GroupDetailPage() {
   const { groupId } = useParams<{ groupId: string }>()
+  return <GroupDetail key={groupId} groupId={groupId} />
+}
+
+function GroupDetail({ groupId }: { groupId?: string }) {
   const navigate = useNavigate()
   const currentUserId = useAuthStore((s) => s.userId)
 
@@ -157,23 +157,13 @@ export default function GroupDetailPage() {
   const [challengeDesc, setChallengeDesc] = useState('')
   const [savingChallenge, setSavingChallenge] = useState(false)
 
-  // Task completion toggle state
-  const [taskDone, setTaskDone] = useState<Record<string, boolean>>({})
-
   // Event creation modal
   const [showEventModal, setShowEventModal] = useState(false)
-  const [eventsPage, setEventsPage] = useState(0)
-
-  // Tentative voting
-  const [expandedEventId, setExpandedEventId] = useState<string | null>(null)
-  const [votingEventId, setVotingEventId] = useState<string | null>(null)
-  const [confirmingEventId, setConfirmingEventId] = useState<string | null>(null)
-  const [discussionEventId, setDiscussionEventId] = useState<string | null>(null)
-  // Add-a-date inline form (one open at a time)
-  const [addDateEventId, setAddDateEventId] = useState<string | null>(null)
-  const [newSlotDate, setNewSlotDate] = useState('')
-  const [newSlotTime, setNewSlotTime] = useState('')
-  const [addingSlot, setAddingSlot] = useState(false)
+  const [eventsShown, setEventsShown] = useState(EVENTS_STEP)
+  const [openEvent, setOpenEvent] = useState<CalEvent | null>(null)
+  const [editEvent, setEditEvent] = useState<CalEvent | null>(null)
+  const [showMyColor, setShowMyColor] = useState(false)
+  const [allGroups, setAllGroups] = useState<{ id: string; title: string; }[]>([])
 
   async function reloadGroupEvents() {
     const { data } = await api.get('/renderEvents')
@@ -181,58 +171,6 @@ export default function GroupDetailPage() {
       setEvents(data.events.filter((e: CalEvent) => String(e.extendedProps?.groupsId) === String(groupId)))
     }
   }
-
-  async function handleAddDateOption(eventId: string) {
-    if (!newSlotDate || addingSlot) return
-    setAddingSlot(true)
-    try {
-      await api.post(`/events/${eventId}/date-options`, {
-        startDate: newSlotDate,
-        startTime: newSlotTime || null,
-      })
-      setNewSlotDate(''); setNewSlotTime(''); setAddDateEventId(null)
-      await reloadGroupEvents()
-    } catch {
-      // silently fail — user can retry
-    } finally {
-      setAddingSlot(false)
-    }
-  }
-
-  async function handleVote(eventId: string, optionId: number, availability: Availability | 'clear') {
-    setVotingEventId(eventId)
-    try {
-      await api.post('/voteEventDate', { eventId, optionId, availability })
-      // Reload events for this group
-      const { data } = await api.get('/renderEvents')
-      if (data.success && Array.isArray(data.events)) {
-        setEvents(data.events.filter((e: CalEvent) => String(e.extendedProps?.groupsId) === String(groupId)))
-      }
-    } catch {
-      // silently fail
-    } finally {
-      setVotingEventId(null)
-    }
-  }
-
-  async function handleConfirmDate(eventId: string, optionId: number) {
-    setConfirmingEventId(eventId)
-    try {
-      await api.post('/confirmEventDate', { eventId, optionId })
-      const { data } = await api.get('/renderEvents')
-      if (data.success && Array.isArray(data.events)) {
-        setEvents(data.events.filter((e: CalEvent) => String(e.extendedProps?.groupsId) === String(groupId)))
-      }
-      setExpandedEventId(null)
-    } catch {
-      // silently fail
-    } finally {
-      setConfirmingEventId(null)
-    }
-  }
-
-  const [shareLink, setShareLink] = useState(false)
-  const [shareCopied, setShareCopied] = useState(false)
 
   // ── Invite modal state ───────────────────────────────────────────────────────
   const [inviteOpen, setInviteOpen] = useState(false)
@@ -290,7 +228,7 @@ export default function GroupDetailPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [peopleQuery, inviteTab, inviteOpen])
 
-  const [activeTab, setActiveTab] = useState<Tab>('overview')
+  const [activeTab, setActiveTab] = useState<Tab>('events')
   const [isMobile, setIsMobile] = useState(window.innerWidth < 1024)
 
   useEffect(() => {
@@ -314,6 +252,7 @@ export default function GroupDetailPage() {
       // 2. Group title — from /groups list
       api.get('/groups').then(({ data }) => {
         if (data.success && Array.isArray(data.userGroups)) {
+          setAllGroups(data.userGroups.map((g: { groupInfo: { groupId: string | number; title: string } }) => ({ id: String(g.groupInfo.groupId), title: g.groupInfo.title })))
           const match = data.userGroups.find(
             (g: { groupInfo: { groupId: string | number; title: string; tag: string } }) =>
               String(g.groupInfo.groupId) === String(groupId)
@@ -337,20 +276,7 @@ export default function GroupDetailPage() {
       }).catch(() => {})
 
       // 4. Task lists for this group
-      api.get('/todo').then(({ data }) => {
-        if (data.success && Array.isArray(data.yourTaskLists)) {
-          const groupLists = data.yourTaskLists.filter(
-            (tl: TaskList) => String(tl.taskListInfo.idG) === String(groupId)
-          )
-          setTaskLists(groupLists)
-          // Init local done state from DB
-          const doneMap: Record<string, boolean> = {}
-          groupLists.forEach((tl: TaskList) => {
-            tl.taskItems.forEach((t: Task) => { doneMap[t.task_id] = t.is_completed })
-          })
-          setTaskDone(doneMap)
-        }
-      }).catch(() => {})
+      loadTasks()
 
       // 5. Activity feed for this group
       api.get(`/groupActivity/${groupId}`).then(({ data }) => {
@@ -392,13 +318,13 @@ export default function GroupDetailPage() {
 
   useEffect(() => { loadAll() }, [groupId, currentUserId])
 
-  async function toggleTask(taskId: string, current: boolean) {
-    setTaskDone(prev => ({ ...prev, [taskId]: !current }))
+  async function loadTasks() {
     try {
-      await api.patch('/updateTask', { taskId, isCompleted: !current })
-    } catch {
-      setTaskDone(prev => ({ ...prev, [taskId]: current })) // revert on error
-    }
+      const { data } = await api.get('/todo')
+      if (data.success && Array.isArray(data.yourTaskLists)) {
+        setTaskLists(data.yourTaskLists.filter((tl: TaskList) => String(tl.taskListInfo.idG) === String(groupId)))
+      }
+    } catch { /* the tab keeps what it had */ }
   }
 
   async function handleSharedColor(color: string) {
@@ -432,23 +358,6 @@ export default function GroupDetailPage() {
       setTimeout(() => setLinkCopied(false), 2000)
     } catch {
       // clipboard unavailable
-    }
-  }
-
-  async function handleShareLink() {
-    if (shareLink) return
-    setShareLink(true)
-    try {
-      const { data } = await api.post('/generateInviteLink', { groupId })
-      if (data.success && data.url) {
-        await navigator.clipboard.writeText(data.url)
-        setShareCopied(true)
-        setTimeout(() => setShareCopied(false), 2000)
-      }
-    } catch {
-      // silently fail
-    } finally {
-      setShareLink(false)
     }
   }
 
@@ -536,110 +445,48 @@ export default function GroupDetailPage() {
   const isCurrentUserAdmin = members.some((m) => m.user_id === currentUserId && m.role === 'admin')
 
   const groupName = groupTitle || 'Group'
-  const letter = groupName[0]?.toUpperCase() ?? 'G'
-  const memberIds = members.slice(0, 5).map((m) => m.user_id)
+  const memberIds = members.map((m) => m.user_id)
   const memberNames: Record<string, string> = Object.fromEntries(
     members.map((m) => [m.user_id, m.username]),
   )
 
-  // ── Cover + hero ────────────────────────────────────────────────────────────
-  const coverSection = (
-    <div style={{ position: 'relative' }}>
-      {/* Back link */}
-      <div style={{ padding: '12px clamp(8px, 3vw, 16px) 0' }}>
-        <Button variant="ghost" size="sm" icon="chevL" onClick={() => navigate('/groups')}>Groups</Button>
-      </div>
+  const menuItems = [
+    ...(isCurrentUserAdmin ? [{ label: 'Invite people', onSelect: () => setInviteOpen(true) }] : []),
+    { label: 'My colour', onSelect: () => setShowMyColor(true) },
+    ...(isCurrentUserAdmin ? [{ label: 'Group settings', onSelect: openEditModal }] : []),
+    { label: 'Leave group', onSelect: () => setShowLeaveConfirm(true), danger: true },
+    ...(isCurrentUserAdmin ? [{ label: 'Delete group', onSelect: () => setShowDeleteConfirm(true), danger: true }] : []),
+  ]
 
-      {/* Hero row */}
-      <div style={{
-        padding: `8px clamp(16px, 4vw, 24px) 18px`,
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'space-between',
-        flexWrap: 'wrap',
-        gap: 16,
-      }}>
-        {/* Left: avatar + info */}
-        <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
-          <div style={{
-            width: 52,
-            height: 52,
-            borderRadius: 'var(--r-lg)',
-            background: groupColor,
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            color: '#fff',
-            fontSize: 22,
-            fontWeight: 700,
-            flexShrink: 0,
-          }}>
-            {letter}
-          </div>
-          <div>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-              <h1 style={{ fontSize: 22, fontWeight: 700, color: 'var(--text-1)', margin: 0, letterSpacing: '-0.02em' }}>
-                {groupName}
-              </h1>
-              {groupTag && <Tag tone="neutral">#{groupTag}</Tag>}
-              {isCurrentUserAdmin && (
-                <button
-                  onClick={openEditModal}
-                  title="Edit group"
-                  style={{
-                    display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
-                    width: 30, height: 30, borderRadius: 'var(--r-sm)',
-                    background: 'var(--surface-2)', border: '1px solid var(--border)',
-                    color: 'var(--text-3)', cursor: 'pointer',
-                    transition: 'var(--transition)',
-                  }}
-                >
-                  <Icon name="edit" size={14} sw={1.8} />
-                </button>
-              )}
-            </div>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginTop: 6 }}>
-              <AvatarStack ids={memberIds} size={22} max={5} ringColor="var(--bg)" names={memberNames} />
-              <span style={{ fontSize: 12.5, color: 'var(--text-3)' }}>{members.length} members</span>
-            </div>
-          </div>
-        </div>
-
-        {/* Right: action buttons */}
-        <div style={{ display: 'flex', gap: 8 }}>
-          <Button variant="outline" icon="share" size="sm" onClick={handleShareLink} disabled={shareLink}>
-            {shareCopied ? 'Copied!' : 'Share'}
-          </Button>
-          <Button variant="primary" icon="plus" size="sm" onClick={() => setShowEventModal(true)}>
-            Add event
-          </Button>
-        </div>
-      </div>
-    </div>
+  const header = (
+    <header style={{ display: 'flex', alignItems: 'center', gap: 4, minHeight: 60, padding: isMobile ? '0 8px 0 4px' : '0 16px 0 24px' }}>
+      {isMobile && <IconButton name="chevL" size={44} isz={18} title="All groups" onClick={() => navigate('/groups')} />}
+      <span aria-hidden="true" style={{ width: 10, height: 10, borderRadius: 5, background: groupColor, flexShrink: 0, marginRight: 6 }} />
+      <h1 className="page-title" style={{ flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{groupName}</h1>
+      <button type="button" aria-label={`${members.length} members`} title="Members" onClick={() => setActiveTab('members')}
+        style={{ display: 'flex', alignItems: 'center', minHeight: 44, border: 0, background: 'transparent', padding: '0 4px', cursor: 'pointer' }}>
+        <AvatarStack ids={memberIds} size={26} max={isMobile ? 3 : 5} ringColor="var(--bg)" names={memberNames} />
+      </button>
+      <Menu label="Group options" items={menuItems} />
+    </header>
   )
 
-  // ── Color settings (subtle) ──────────────────────────────────────────────────
-  const colorSettings = (
-    <div style={{
-      display: 'flex',
-      gap: 20,
-      flexWrap: 'wrap',
-      padding: '12px 16px',
-      borderRadius: 'var(--r-md)',
-      background: 'var(--surface-2)',
-      border: '1px solid var(--border)',
-      marginBottom: 28,
-    }}>
-      <label style={{ display: 'flex', alignItems: 'center', gap: 10, fontSize: 12.5, color: 'var(--text-2)', fontWeight: 600, cursor: 'pointer' }}>
-        <input type="color" value={groupColor} onChange={(e) => handleSharedColor(e.target.value)}
-          style={{ width: 22, height: 22, borderRadius: 4, border: '1px solid var(--border-2)', cursor: 'pointer', background: 'none', padding: 0 }} />
-        Shared color
-      </label>
-      <label style={{ display: 'flex', alignItems: 'center', gap: 10, fontSize: 12.5, color: 'var(--text-2)', fontWeight: 600, cursor: 'pointer' }}>
-        <input type="color" value={myColor} onChange={(e) => handleMyColor(e.target.value)}
-          style={{ width: 22, height: 22, borderRadius: 4, border: '1px solid var(--border-2)', cursor: 'pointer', background: 'none', padding: 0 }} />
-        My color
-      </label>
+  // Stays above the tabs on every tab, so switching never moves the tab bar.
+  const toVote = events.filter(needsMyVote)
+  const voteCard = toVote.length > 0 && (
+    <div style={{ padding: isMobile ? '0 16px 8px' : '0 24px 8px', maxWidth: 720, boxSizing: 'border-box' }}>
+      <button type="button" onClick={() => setOpenEvent(toVote[0])} style={{
+        width: '100%', display: 'flex', alignItems: 'center', gap: 12, minHeight: 60, padding: '10px 14px', borderRadius: 12,
+        border: 0, background: 'var(--fill)', color: 'var(--text-1)', textAlign: 'left', cursor: 'pointer',
+      }}>
+        <span style={{ flex: 1, minWidth: 0 }}>
+          <span style={{ display: 'block', fontSize: 15, fontWeight: 600 }}>{toVote.length > 1 ? `${toVote.length} events need your vote` : 'Needs your vote'}</span>
+          <span style={{ display: 'block', fontSize: 13, color: 'var(--text-2)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+            {toVote[0].title} · {toVote[0].extendedProps?.dateOptions?.length} dates
+          </span>
+        </span>
+        <span style={{ fontSize: 14, fontWeight: 600, display: 'flex', alignItems: 'center', gap: 4 }}>Vote <Icon name="chevR" size={13} sw={2.2} /></span>
+      </button>
     </div>
   )
 
@@ -749,479 +596,67 @@ export default function GroupDetailPage() {
   )
 
   // ── Events section ───────────────────────────────────────────────────────────
-  const EVENTS_PAGE_SIZE = 10
   const now = new Date()
-  const tentativeEvents = events.filter(e => e.extendedProps?.status === 'tentative')
-  const confirmedEvents = events.filter(e => e.extendedProps?.status !== 'tentative')
-  const allUpcoming = confirmedEvents
-    .filter(e => new Date(e.start) >= now)
-    .sort((a, b) => new Date(a.start).getTime() - new Date(b.start).getTime())
-  const totalPages = Math.ceil(allUpcoming.length / EVENTS_PAGE_SIZE)
-  const upcomingEvents = allUpcoming.slice(eventsPage * EVENTS_PAGE_SIZE, (eventsPage + 1) * EVENTS_PAGE_SIZE)
-  const pastEvents = confirmedEvents
-    .filter(e => new Date(e.start) < now)
-    .sort((a, b) => new Date(b.start).getTime() - new Date(a.start).getTime())
-    .slice(0, 3)
+  const startOf = (e: CalEvent) => new Date(e.start.includes('T') ? e.start : `${e.start}T23:59:59`).getTime()
+  const openVotes = events.filter(e => e.extendedProps?.status === 'tentative')
+  const dated = events.filter(e => e.extendedProps?.status !== 'tentative')
+  const upcoming = dated.filter(e => startOf(e) >= now.getTime()).sort((a, b) => startOf(a) - startOf(b))
+  const past = dated.filter(e => startOf(e) < now.getTime()).sort((a, b) => startOf(b) - startOf(a)).slice(0, 3)
+
+  const eventRow = (ev: CalEvent) => {
+    const voting = ev.extendedProps?.status === 'tentative'
+    const dates = ev.extendedProps?.dateOptions?.length ?? 0
+    const going = (ev.extendedProps?.participants ?? []).filter(p => p.rsvpStatus === 'going').length
+    const when = new Date(`${ev.start.split('T')[0]}T00:00:00`).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' })
+    return (
+      <button key={ev.id} type="button" className="row-hover" onClick={() => setOpenEvent(ev)} style={{
+        width: '100%', display: 'flex', alignItems: 'center', gap: 12, minHeight: 56, padding: '8px 0', border: 0,
+        borderBottom: '1px solid var(--border)', background: 'transparent', color: 'var(--text-1)', textAlign: 'left', cursor: 'pointer',
+      }}>
+        <span style={{ width: 84, flex: '0 0 84px', fontSize: 13, fontWeight: 600, fontVariantNumeric: 'tabular-nums' }}>
+          {voting ? `${dates} date${dates === 1 ? '' : 's'}` : when}
+        </span>
+        <span style={{ flex: 1, minWidth: 0 }}>
+          <span style={{ display: 'block', fontSize: 15, fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{ev.title}</span>
+          <span style={{ display: 'block', fontSize: 13, color: 'var(--text-3)' }}>
+            {voting ? 'Voting is open' : [ev.start.includes('T') ? ev.start.split('T')[1].slice(0, 5) : 'All day', going > 0 ? `${going} going` : null].filter(Boolean).join(' · ')}
+          </span>
+        </span>
+        <Icon name="chevR" size={13} sw={2} style={{ color: 'var(--text-3)' }} />
+      </button>
+    )
+  }
 
   const eventsSection = (
-    <Section title="Events" count={events.length}>
-      {events.length === 0 ? (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 12, alignItems: 'flex-start' }}>
-          <Empty text="No events yet. Add the first one!" />
-          <Button variant="outline" size="sm" icon="plus" onClick={() => setShowEventModal(true)}>
-            Create event
-          </Button>
-        </div>
-      ) : (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 24 }}>
-
-          {/* ── Tentative events (voting open) ── */}
-          {tentativeEvents.length > 0 && (
-            <div>
-              <p style={{ fontSize: 12.5, fontWeight: 600, color: 'var(--text-1)', marginBottom: 10 }}>
-                Voting open
-              </p>
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-                {tentativeEvents.map(ev => {
-                  const isExpanded = expandedEventId === ev.id
-                  const opts = ev.extendedProps?.dateOptions ?? []
-                  const myVotes = ev.extendedProps?.myVotes ?? {}
-                  const totalMembers = ev.extendedProps?.totalGroupMembers ?? members.length
-                  const totalVoters = new Set(opts.flatMap(o => o.votes.map(v => v.userId))).size
-                  const isCreator = ev.extendedProps?.createdBy === currentUserId
-                  const isVoting = votingEventId === ev.id
-                  const isConfirming = confirmingEventId === ev.id
-                  // Leading option = most "yes", tie-broken by "maybe".
-                  const leadingOption = opts.length > 0
-                    ? opts.reduce((best, o) =>
-                        (o.yesCount > best.yesCount) ||
-                        (o.yesCount === best.yesCount && o.maybeCount > best.maybeCount)
-                          ? o : best, opts[0])
-                    : null
-
-                  return (
-                    <div key={ev.id} style={{
-                      borderRadius: 'var(--r-md)',
-                      background: 'var(--surface)',
-                      border: '1px dashed var(--border-2)',
-                      overflow: 'hidden',
-                    }}>
-                      {/* Card header — clickable to expand */}
-                      <button
-                        onClick={() => setExpandedEventId(isExpanded ? null : ev.id)}
-                        style={{
-                          display: 'flex', alignItems: 'center', gap: 12,
-                          padding: '12px 14px',
-                          background: 'transparent',
-                          border: 'none',
-                          cursor: 'pointer',
-                          width: '100%',
-                          textAlign: 'left',
-                        }}
-                      >
-                        {/* Date placeholder block (amber) */}
-                        <div style={{
-                          width: 46, flexShrink: 0, textAlign: 'center',
-                          padding: '5px 0',
-                          borderRadius: 'var(--r-sm)',
-                          background: 'var(--fill)',
-                        }}>
-                          <div style={{ fontSize: 9, fontWeight: 700, textTransform: 'uppercase', color: 'var(--text-1)' }}>TBD</div>
-                          <div style={{ fontSize: 18, fontWeight: 700, color: 'var(--text-1)', lineHeight: 1.2 }}>?</div>
-                        </div>
-                        {/* Info */}
-                        <div style={{ flex: 1, minWidth: 0 }}>
-                          <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginBottom: 4 }}>
-                            <p style={{ fontSize: 14, fontWeight: 650, color: 'var(--text-1)', margin: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                              {ev.title}
-                            </p>
-                            {/* Amber "Voting open" pill */}
-                            <span style={{
-                              display: 'inline-flex', alignItems: 'center', gap: 4,
-                              padding: '2px 8px', borderRadius: 'var(--r-full)',
-                              background: 'var(--fill)', color: 'var(--text-1)',
-                              fontSize: 11, fontWeight: 700, flexShrink: 0,
-                            }}>
-                              <span style={{ width: 6, height: 6, borderRadius: '50%', background: 'var(--text-2)', display: 'inline-block' }} />
-                              Voting open
-                            </span>
-                          </div>
-                          <p style={{ fontSize: 12, color: 'var(--text-3)', margin: 0 }}>
-                            {totalVoters} of {totalMembers} voted · {opts.length} option{opts.length !== 1 ? 's' : ''}
-                          </p>
-                        </div>
-                        <Icon
-                          name={isExpanded ? 'chevD' : 'chevR'}
-                          size={14}
-                          sw={2.2}
-                          style={{ color: 'var(--text-3)', flexShrink: 0, transform: isExpanded ? 'rotate(180deg) scaleX(-1)' : 'none' }}
-                        />
-                      </button>
-
-                      {/* Expanded voting rows */}
-                      {isExpanded && (
-                        <div style={{
-                          borderTop: '1px solid var(--border)',
-                          padding: '12px 14px',
-                          display: 'flex',
-                          flexDirection: 'column',
-                          gap: 10,
-                        }}>
-                          {opts.length === 0 ? (
-                            <p style={{ fontSize: 13, color: 'var(--text-3)', margin: 0 }}>No date options yet.</p>
-                          ) : (
-                            opts
-                              .sort((a, b) => a.position - b.position)
-                              .map(opt => {
-                                const mine = myVotes[opt.optionId] ?? null
-                                const isLeading = leadingOption?.optionId === opt.optionId && opt.yesCount > 0
-                                // Format date label
-                                const dateObj = new Date(opt.startDate + 'T00:00:00')
-                                const dateLbl = dateObj.toLocaleDateString('en-US', { weekday: 'short', day: 'numeric', month: 'short' })
-                                const timeLbl = opt.startTime ? opt.startTime.slice(0, 5) : ''
-                                const label = timeLbl ? `${dateLbl} · ${timeLbl}` : dateLbl
-
-                                return (
-                                  <div key={opt.optionId} style={{
-                                    display: 'flex',
-                                    flexWrap: 'wrap',
-                                    alignItems: 'center',
-                                    gap: 10,
-                                    padding: '8px 0',
-                                  }}>
-                                    {/* Date + overlap meter */}
-                                    <div style={{ flex: 1, minWidth: 150, display: 'flex', flexDirection: 'column', gap: 5 }}>
-                                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
-                                        <span style={{
-                                          fontSize: 13, fontWeight: 700,
-                                          color: isLeading ? 'var(--accent)' : 'var(--text-1)',
-                                          whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis',
-                                        }}>
-                                          {label}
-                                        </span>
-                                        <span style={{
-                                          fontSize: 11.5, color: 'var(--text-3)', flexShrink: 0,
-                                          fontVariantNumeric: 'tabular-nums',
-                                        }}>
-                                          <span style={{ color: 'var(--g-work)', fontWeight: 700 }}>✓ {opt.yesCount}</span>
-                                          {opt.maybeCount > 0 && <span style={{ color: 'var(--g-family)' }}> · ~ {opt.maybeCount}</span>}
-                                        </span>
-                                      </div>
-                                      <Progress
-                                        value={opt.yesCount}
-                                        total={Math.max(1, totalMembers)}
-                                        color={isLeading ? 'var(--accent)' : 'var(--surface-3)'}
-                                        height={6}
-                                      />
-                                    </div>
-                                    {/* Availability control: yes / maybe / no */}
-                                    <div style={{ display: 'inline-flex', gap: 6, flexShrink: 0 }}>
-                                      {AVAILABILITY_PILLS.map(p => {
-                                        const active = mine === p.value
-                                        return (
-                                          <button
-                                            key={p.value}
-                                            type="button"
-                                            disabled={isVoting}
-                                            title={p.title}
-                                            aria-label={p.title}
-                                            aria-pressed={active}
-                                            onClick={() => handleVote(ev.id, opt.optionId, active ? 'clear' : p.value)}
-                                            style={{
-                                              display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
-                                              minWidth: 44, height: 40, padding: '0 10px',
-                                              borderRadius: 'var(--r-sm)',
-                                              border: `1px solid ${active ? p.color : 'var(--border-2)'}`,
-                                              background: active ? p.bg : 'transparent',
-                                              color: active ? p.color : 'var(--text-2)',
-                                              fontSize: 13, fontWeight: 700,
-                                              cursor: isVoting ? 'default' : 'pointer',
-                                              opacity: isVoting ? 0.6 : 1,
-                                              transition: 'var(--transition)',
-                                            }}
-                                          >
-                                            {p.label}
-                                          </button>
-                                        )
-                                      })}
-                                    </div>
-                                  </div>
-                                )
-                              })
-                          )}
-
-                          {/* Add a date — any member can propose more slots (up to the cap) */}
-                          {opts.length < MAX_DATE_OPTIONS && (
-                            addDateEventId === ev.id ? (
-                              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center', paddingTop: 4 }}>
-                                <input
-                                  type="date"
-                                  value={newSlotDate}
-                                  onChange={e => setNewSlotDate(e.target.value)}
-                                  style={{ ...inputStyle, width: 'auto', flex: '1 1 130px' }}
-                                />
-                                <input
-                                  type="time"
-                                  value={newSlotTime}
-                                  onChange={e => setNewSlotTime(e.target.value)}
-                                  style={{ ...inputStyle, width: 'auto', flex: '0 1 110px' }}
-                                />
-                                <Button size="sm" variant="primary" disabled={!newSlotDate || addingSlot} onClick={() => handleAddDateOption(ev.id)}>
-                                  {addingSlot ? 'Adding…' : 'Add'}
-                                </Button>
-                                <Button size="sm" variant="ghost" disabled={addingSlot} onClick={() => { setAddDateEventId(null); setNewSlotDate(''); setNewSlotTime('') }}>
-                                  Cancel
-                                </Button>
-                              </div>
-                            ) : (
-                              <button
-                                onClick={() => { setAddDateEventId(ev.id); setNewSlotDate(''); setNewSlotTime('') }}
-                                style={{
-                                  display: 'inline-flex', alignItems: 'center', gap: 6,
-                                  alignSelf: 'flex-start',
-                                  background: 'transparent', border: 'none', padding: '2px 0',
-                                  color: 'var(--accent)', fontSize: 13, fontWeight: 650, cursor: 'pointer',
-                                }}
-                              >
-                                <Icon name="plus" size={15} sw={2.2} /> Add a date
-                              </button>
-                            )
-                          )}
-
-                          {/* Creator-only: Confirm leading date */}
-                          {isCreator && leadingOption && (
-                            <div style={{ marginTop: 4, paddingTop: 10, borderTop: '1px solid var(--border)' }}>
-                              <Button
-                                variant="outline"
-                                size="sm"
-                                disabled={isConfirming}
-                                onClick={() => handleConfirmDate(ev.id, leadingOption.optionId)}
-                              >
-                                {isConfirming ? 'Confirming…' : 'Confirm this date ↗'}
-                              </Button>
-                            </div>
-                          )}
-
-                          {/* Discussion — reuses the shared event comment thread */}
-                          <div style={{ marginTop: 4, paddingTop: 10, borderTop: '1px solid var(--border)' }}>
-                            {discussionEventId === ev.id ? (
-                              <CommentThread eventId={ev.id} currentUserId={currentUserId ?? undefined} title="Discussion" />
-                            ) : (
-                              <button
-                                onClick={() => setDiscussionEventId(ev.id)}
-                                style={{
-                                  display: 'inline-flex', alignItems: 'center', gap: 6,
-                                  background: 'transparent', border: 'none', padding: '2px 0',
-                                  color: 'var(--text-2)', fontSize: 13, fontWeight: 650, cursor: 'pointer',
-                                }}
-                              >
-                                <Icon name="chat" size={15} sw={1.9} /> Discussion
-                              </button>
-                            )}
-                          </div>
-                        </div>
-                      )}
-                    </div>
-                  )
-                })}
-              </div>
-            </div>
+    <>
+      <div style={{ marginBottom: 20 }}>
+        <Button variant="secondary" icon="plus" onClick={() => setShowEventModal(true)}>New event</Button>
+      </div>
+      {events.length === 0 && <Empty text="No events yet. Add the first one!" />}
+      {openVotes.length > 0 && <Section title="Voting open">{openVotes.map(eventRow)}</Section>}
+      {upcoming.length > 0 && (
+        <Section title="Upcoming">
+          {upcoming.slice(0, eventsShown).map(eventRow)}
+          {upcoming.length > eventsShown && (
+            <Button variant="ghost" style={{ marginTop: 8 }} onClick={() => setEventsShown(n => n + EVENTS_STEP)}>
+              Show more ({upcoming.length - eventsShown})
+            </Button>
           )}
-
-          {allUpcoming.length > 0 && (
-            <div>
-              <p style={{ fontSize: 12.5, fontWeight: 600, color: 'var(--text-3)', marginBottom: 10 }}>Upcoming</p>
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-                {upcomingEvents.map(ev => {
-                  const dateStr = ev.start.split('T')[0]
-                  const date = new Date(dateStr + 'T00:00:00')
-                  const timeStr = ev.start.includes('T') ? ev.start.split('T')[1].slice(0, 5) : 'All day'
-                  return (
-                    <div key={ev.id} style={{
-                      display: 'flex', alignItems: 'center', gap: 13,
-                      padding: '12px 14px',
-                      borderRadius: 'var(--r-md)',
-                      background: 'var(--fill)',
-                    }}>
-                      {/* Date block */}
-                      <div style={{
-                        width: 46, flexShrink: 0, textAlign: 'center',
-                        padding: '5px 0',
-                        borderRadius: 'var(--r-sm)',
-                        background: 'var(--bg)',
-                      }}>
-                        <div style={{ fontSize: 11, fontWeight: 500, color: 'var(--text-3)' }}>
-                          {date.toLocaleDateString('en-US', { month: 'short' })}
-                        </div>
-                        <div style={{ fontSize: 20, fontWeight: 700, color: 'var(--text-1)', lineHeight: 1.1 }}>
-                          {date.getDate()}
-                        </div>
-                      </div>
-                      {/* Info */}
-                      <div style={{ flex: 1, minWidth: 0 }}>
-                        <p style={{ fontSize: 14, fontWeight: 650, color: 'var(--text-1)', margin: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                          {ev.title}
-                        </p>
-                        <p style={{ fontSize: 12, color: 'var(--text-3)', margin: '2px 0 0', display: 'flex', alignItems: 'center', gap: 5 }}>
-                          <Icon name="clock" size={11} />
-                          {timeStr}
-                          {ev.extendedProps?.participants && ev.extendedProps.participants.length > 0 && (
-                            <> · {ev.extendedProps.participants.length} going</>
-                          )}
-                        </p>
-                      </div>
-                      <CountdownPill targetDate={ev.start} />
-                    </div>
-                  )
-                })}
-              </div>
-              {/* Pagination */}
-              {totalPages > 1 && (
-                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginTop: 12 }}>
-                  <button
-                    onClick={() => setEventsPage(p => p - 1)}
-                    disabled={eventsPage === 0}
-                    style={{
-                      display: 'flex', alignItems: 'center', gap: 5,
-                      fontSize: 12.5, fontWeight: 650,
-                      color: eventsPage === 0 ? 'var(--text-3)' : 'var(--accent)',
-                      background: 'none', border: 'none',
-                      cursor: eventsPage === 0 ? 'not-allowed' : 'pointer',
-                      padding: '4px 0', opacity: eventsPage === 0 ? 0.4 : 1,
-                    }}
-                  >
-                    <Icon name="chevL" size={13} sw={2.2} />
-                    Previous
-                  </button>
-                  <span style={{ fontSize: 12, color: 'var(--text-3)', fontVariantNumeric: 'tabular-nums' }}>
-                    {eventsPage + 1} / {totalPages}
-                  </span>
-                  <button
-                    onClick={() => setEventsPage(p => p + 1)}
-                    disabled={eventsPage >= totalPages - 1}
-                    style={{
-                      display: 'flex', alignItems: 'center', gap: 5,
-                      fontSize: 12.5, fontWeight: 650,
-                      color: eventsPage >= totalPages - 1 ? 'var(--text-3)' : 'var(--accent)',
-                      background: 'none', border: 'none',
-                      cursor: eventsPage >= totalPages - 1 ? 'not-allowed' : 'pointer',
-                      padding: '4px 0', opacity: eventsPage >= totalPages - 1 ? 0.4 : 1,
-                    }}
-                  >
-                    Next
-                    <Icon name="chevR" size={13} sw={2.2} />
-                  </button>
-                </div>
-              )}
-            </div>
-          )}
-          {pastEvents.length > 0 && (
-            <div>
-              <p style={{ fontSize: 12.5, fontWeight: 600, color: 'var(--text-3)', marginBottom: 10 }}>Past</p>
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-                {pastEvents.map(ev => (
-                  <div key={ev.id} style={{
-                    display: 'flex', alignItems: 'center', gap: 10,
-                    padding: '9px 12px',
-                    borderRadius: 'var(--r-sm)',
-                    background: 'var(--surface-2)',
-                    border: '1px solid var(--border)',
-                    opacity: 0.7,
-                  }}>
-                    <Icon name="check" size={13} style={{ color: 'var(--text-3)', flexShrink: 0 }} />
-                    <p style={{ fontSize: 13, color: 'var(--text-2)', margin: 0, flex: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                      {ev.title}
-                    </p>
-                    <span style={{ fontSize: 11.5, color: 'var(--text-3)', flexShrink: 0 }}>
-                      {new Date(ev.start.split('T')[0] + 'T00:00:00').toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}
-                    </span>
-                  </div>
-                ))}
-              </div>
-            </div>
-          )}
-        </div>
+        </Section>
       )}
-    </Section>
+      {past.length > 0 && <Section title="Past">{past.map(eventRow)}</Section>}
+    </>
   )
 
   // ── Tasks section ────────────────────────────────────────────────────────────
-  const tasksSection = (
-    <Section title="Tasks" count={taskLists.reduce((s, tl) => s + tl.totalTasks, 0) || undefined}>
-      {taskLists.length === 0 ? (
-        <Empty text="No task lists yet. Go to Tasks to create one for this group." />
-      ) : (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-          {taskLists.map(tl => {
-            const doneCount = tl.taskItems.filter(t => taskDone[t.task_id] ?? t.is_completed).length
-            const total = tl.taskItems.length
-            return (
-              <div key={tl.taskListInfo.idTl} style={{
-                background: 'var(--fill)',
-                borderRadius: 12,
-                overflow: 'hidden',
-              }}>
-                {/* List header */}
-                <div style={{ padding: '13px 16px', borderBottom: '1px solid var(--border)', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
-                  <div style={{ minWidth: 0 }}>
-                    <p style={{ fontSize: 14, fontWeight: 700, color: 'var(--text-1)', margin: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                      {tl.taskListInfo.title}
-                    </p>
-                    <p style={{ fontSize: 11.5, color: 'var(--text-3)', margin: '2px 0 0' }}>
-                      {doneCount}/{total} done
-                    </p>
-                  </div>
-                  <div style={{ width: 64, flexShrink: 0 }}>
-                    <Progress value={doneCount} total={total} color={groupColor} height={5} />
-                  </div>
-                </div>
-                {/* Tasks */}
-                {tl.taskItems.length === 0 ? (
-                  <p style={{ padding: '12px 16px', fontSize: 13, color: 'var(--text-3)', margin: 0 }}>No tasks yet.</p>
-                ) : (
-                  tl.taskItems.map((t, i) => {
-                    const done = taskDone[t.task_id] ?? t.is_completed
-                    return (
-                      <div
-                        key={t.task_id}
-                        onClick={() => toggleTask(t.task_id, done)}
-                        style={{
-                          display: 'flex', alignItems: 'center', gap: 12,
-                          padding: '11px 16px',
-                          borderTop: i === 0 ? 'none' : '1px solid var(--border)',
-                          cursor: 'pointer',
-                          transition: 'background var(--transition)',
-                        }}
-                        className="row-hover"
-                      >
-                        {/* Checkbox */}
-                        <div style={{
-                          width: 20, height: 20, borderRadius: 6, flexShrink: 0,
-                          border: done ? 'none' : `2px solid ${groupColor}`,
-                          background: done ? groupColor : 'transparent',
-                          display: 'flex', alignItems: 'center', justifyContent: 'center',
-                          transition: 'var(--transition)',
-                        }}>
-                          {done && <Icon name="check" size={11} sw={2.8} style={{ color: '#fff' }} />}
-                        </div>
-                        <p style={{
-                          fontSize: 13.5, margin: 0, flex: 1,
-                          color: done ? 'var(--text-3)' : 'var(--text-1)',
-                          textDecoration: done ? 'line-through' : 'none',
-                          overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
-                        }}>
-                          {t.task_title}
-                        </p>
-                      </div>
-                    )
-                  })
-                )}
-              </div>
-            )
-          })}
-        </div>
-      )}
-    </Section>
+  const thisGroup = { groups_id: String(groupId), groups_title: groupTitle || 'This group', groups_description: '', tag_name: groupTag }
+  const tasksSection = taskLists.length === 0 ? (
+    <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: 12 }}>
+      <Empty text="No task lists for this group yet." />
+      <Button variant="secondary" onClick={() => navigate('/todo')}>Go to Tasks to add one</Button>
+    </div>
+  ) : (
+    <TaskBoard taskLists={taskLists} groups={[thisGroup]} currentUserId={currentUserId} onChanged={loadTasks} />
   )
 
   // ── Activity section ─────────────────────────────────────────────────────────
@@ -1614,178 +1049,129 @@ export default function GroupDetailPage() {
     </Section>
   )
 
-  // ── Danger zone + leave ──────────────────────────────────────────────────────
-  const dangerZone = (
-    <div style={{
-      background: 'color-mix(in srgb, var(--danger) 6%, var(--surface))',
-      border: '1px solid color-mix(in srgb, var(--danger) 20%, transparent)',
-      borderRadius: 'var(--r-lg)',
-      padding: 16,
-      marginTop: 32,
-      display: 'flex',
-      flexDirection: 'column',
-      gap: 16,
-    }}>
-      <p style={{ fontSize: 12.5, fontWeight: 600, color: 'var(--danger)', margin: 0 }}>
-        Danger zone
-      </p>
-
-      {/* Leave group (visible to all members) */}
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-        {showLeaveConfirm ? (
-          <div style={{
-            background: 'var(--surface-2)', borderRadius: 'var(--r-md)',
-            padding: '12px 14px', display: 'flex', flexDirection: 'column', gap: 10,
-          }}>
-            <p style={{ fontSize: 13, color: 'var(--text-2)', margin: 0 }}>
-              Leave this group? You will lose access to all its events and tasks.
-            </p>
-            {leaveError && (
-              <p style={{ fontSize: 12.5, color: 'var(--danger)', margin: 0 }}>{leaveError}</p>
-            )}
-            <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-              <Button variant="danger" size="sm" disabled={leaving} onClick={leaveGroup}>
-                {leaving ? 'Leaving…' : 'Yes, leave'}
-              </Button>
-              <button
-                onClick={() => { setShowLeaveConfirm(false); setLeaveError(null) }}
-                style={{ background: 'none', border: 'none', cursor: 'pointer', fontSize: 13, color: 'var(--text-3)' }}
-              >
-                Cancel
-              </button>
-            </div>
-          </div>
-        ) : (
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>
-            <div>
-              <p style={{ fontSize: 13.5, fontWeight: 600, color: 'var(--text-1)', margin: 0 }}>Leave group</p>
-              <p style={{ fontSize: 12, color: 'var(--text-3)', margin: '2px 0 0' }}>
-                You will no longer have access to this group's events and tasks.
-              </p>
-            </div>
-            <Button variant="ghost" size="sm" onClick={() => setShowLeaveConfirm(true)}>
-              Leave group
-            </Button>
-          </div>
-        )}
-      </div>
-
-      {/* Delete group (admin only) */}
-      {isCurrentUserAdmin && (
-        <div style={{ borderTop: '1px solid color-mix(in srgb, var(--danger) 20%, transparent)', paddingTop: 16 }}>
-          {showDeleteConfirm ? (
-            <div style={{
-              background: 'var(--surface-2)', borderRadius: 'var(--r-md)',
-              padding: '12px 14px', display: 'flex', flexDirection: 'column', gap: 10,
-            }}>
-              <p style={{ fontSize: 13, color: 'var(--text-2)', margin: 0 }}>
-                Are you sure? This permanently deletes the group and everything in it, and cannot be undone:
-              </p>
-              <GroupDeletePreview groupId={groupId!} />
-              {deleteError && (
-                <p role="alert" style={{ fontSize: 12.5, color: 'var(--danger)', margin: 0 }}>{deleteError}</p>
-              )}
-              <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                <Button variant="danger" size="sm" disabled={deleting} onClick={deleteGroup}>
-                  {deleting ? 'Deleting…' : 'Yes, delete'}
-                </Button>
-                <button
-                  onClick={() => { setShowDeleteConfirm(false); setDeleteError(null) }}
-                  style={{ background: 'none', border: 'none', cursor: 'pointer', fontSize: 13, color: 'var(--text-3)' }}
-                >
-                  Cancel
-                </button>
-              </div>
-            </div>
-          ) : (
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>
-              <div>
-                <p style={{ fontSize: 13.5, fontWeight: 600, color: 'var(--text-1)', margin: 0 }}>Delete group</p>
-                <p style={{ fontSize: 12, color: 'var(--text-3)', margin: '2px 0 0' }}>
-                  Permanently remove this group, all its events and tasks.
-                </p>
-              </div>
-              <Button variant="danger" size="sm" onClick={() => setShowDeleteConfirm(true)}>
-                Delete group
-              </Button>
-            </div>
-          )}
-        </div>
-      )}
-    </div>
-  )
-
-  // ── Mobile tabs ──────────────────────────────────────────────────────────────
+  // ── Tabs ─────────────────────────────────────────────────────────────────────
   const TABS: { id: Tab; label: string }[] = [
-    { id: 'overview', label: 'Overview' },
-    { id: 'events',   label: 'Events' },
-    { id: 'tasks',    label: 'Tasks' },
-    { id: 'members',  label: 'Members' },
+    { id: 'events',  label: 'Events' },
+    { id: 'tasks',   label: 'Tasks' },
+    { id: 'pacts',   label: 'Pacts' },
+    { id: 'members', label: 'Members' },
   ]
 
   const tabBar = (
-    <div style={{
-      display: 'flex',
-      borderBottom: '1px solid var(--border)',
-      marginBottom: 24,
-      gap: 0,
-    }}>
-      {TABS.map((t) => (
-        <button
-          key={t.id}
-          onClick={() => setActiveTab(t.id)}
-          style={{
-            flex: 1,
-            padding: '11px 8px',
-            background: 'none',
-            border: 'none',
-            borderBottom: activeTab === t.id ? `2px solid var(--accent)` : '2px solid transparent',
-            color: activeTab === t.id ? 'var(--text-1)' : 'var(--text-3)',
-            fontSize: 13,
-            fontWeight: activeTab === t.id ? 650 : 500,
-            cursor: 'pointer',
-            transition: 'var(--transition)',
-            marginBottom: -1,
-          }}
-        >
-          {t.label}
-        </button>
-      ))}
+    <div role="tablist" aria-label="Group" style={{ display: 'flex', borderBottom: '1px solid var(--border)', padding: isMobile ? '0 8px' : '0 16px' }}>
+      {TABS.map((tab) => {
+        const on = activeTab === tab.id
+        return (
+          <button
+            key={tab.id}
+            id={`group-tab-${tab.id}`}
+            type="button"
+            role="tab"
+            aria-selected={on}
+            aria-controls="group-panel"
+            onClick={() => setActiveTab(tab.id)}
+            style={{
+              flex: isMobile ? 1 : undefined, minHeight: 44, padding: isMobile ? 0 : '0 12px', border: 0, marginBottom: -1,
+              borderBottom: `2px solid ${on ? 'var(--accent)' : 'transparent'}`, background: 'transparent',
+              color: on ? 'var(--text-1)' : 'var(--text-3)', fontSize: 14, fontWeight: 600, cursor: 'pointer',
+            }}
+          >{tab.label}</button>
+        )
+      })}
     </div>
   )
 
   return (
-    <div style={{ maxWidth: 960, margin: '0 auto', paddingBottom: 48, height: '100%', overflowY: 'auto' }} className="scroll">
-      {coverSection}
+    <div style={{ display: 'flex', height: '100%' }}>
+      {/* Laptop: the other groups stay one click away */}
+      {!isMobile && allGroups.length > 1 && (
+        <nav aria-label="Groups" className="scroll" style={{ width: 220, flexShrink: 0, borderRight: '1px solid var(--border)', padding: '16px 12px', boxSizing: 'border-box', overflowY: 'auto' }}>
+          <button type="button" onClick={() => navigate('/groups')} style={{ display: 'flex', alignItems: 'center', gap: 6, minHeight: 32, padding: '0 10px 8px', border: 0, background: 'transparent', color: 'var(--text-2)', fontSize: 13, fontWeight: 600, cursor: 'pointer' }}>
+            <Icon name="chevL" size={13} sw={2.2} />All groups
+          </button>
+          {allGroups.map((g) => {
+            const on = g.id === String(groupId)
+            return (
+              <button key={g.id} type="button" aria-current={on ? 'page' : undefined} className={`nav-item${on ? ' nav-item--on' : ''}`} onClick={() => navigate(`/groups/${g.id}`)}>
+                <span aria-hidden="true" style={{ width: 8, height: 8, borderRadius: 4, flexShrink: 0, background: on ? groupColor : groupColorById(g.id) }} />
+                <span style={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{g.title}</span>
+              </button>
+            )
+          })}
+        </nav>
+      )}
 
-      <div style={{ padding: `0 clamp(16px, 4vw, 24px)` }}>
-        {colorSettings}
-
-        {isMobile ? (
-          <>
-            {tabBar}
-            {activeTab === 'overview' && <>{pactSection}{eventsSection}{tasksSection}{challengesSection}{dangerZone}</>}
-            {activeTab === 'events'   && eventsSection}
-            {activeTab === 'tasks'    && tasksSection}
-            {activeTab === 'members'  && <>{membersSection}{memberProgressSection}{dangerZone}</>}
-          </>
-        ) : (
-          <div style={{ display: 'grid', gridTemplateColumns: '1.5fr 1fr', gap: 32 }}>
-            <div>
-              {pactSection}
-              {eventsSection}
-              {tasksSection}
-              {challengesSection}
-              {dangerZone}
-            </div>
-            <div>
-              {membersSection}
-              {memberProgressSection}
-              {activitySection}
-            </div>
-          </div>
-        )}
+      <div className="scroll" style={{ flex: 1, minWidth: 0, overflowY: 'auto', paddingBottom: 48, boxSizing: 'border-box' }}>
+        {header}
+        {voteCard}
+        {tabBar}
+        <div id="group-panel" role="tabpanel" aria-labelledby={`group-tab-${activeTab}`} style={{ padding: isMobile ? 16 : 24, maxWidth: 720, boxSizing: 'border-box' }}>
+          {groupDescription && activeTab === 'members' && <p style={{ fontSize: 14, color: 'var(--text-2)', marginBottom: 20 }}>{groupDescription}</p>}
+          {activeTab === 'events' && eventsSection}
+          {activeTab === 'tasks' && tasksSection}
+          {activeTab === 'pacts' && <>{pactSection}{challengesSection}</>}
+          {activeTab === 'members' && <>{membersSection}{memberProgressSection}{activitySection}</>}
+        </div>
       </div>
+
+      {openEvent && (
+        <EventModal
+          data={openEvent}
+          backLabel={groupName}
+          currentUserId={currentUserId ?? undefined}
+          onClose={() => setOpenEvent(null)}
+          onEdit={() => { setEditEvent(openEvent); setOpenEvent(null) }}
+          onDeleted={() => { setOpenEvent(null); reloadGroupEvents() }}
+          onRsvp={reloadGroupEvents}
+          onDateConfirmed={() => { setOpenEvent(null); reloadGroupEvents() }}
+        />
+      )}
+
+      {editEvent && (
+        <EventFormModal
+          event={editEvent}
+          selectInfo={null}
+          groups={[thisGroup]}
+          currentUserId={currentUserId}
+          onClose={() => setEditEvent(null)}
+          onSaved={() => { setEditEvent(null); reloadGroupEvents() }}
+        />
+      )}
+
+      {showMyColor && (
+        <Modal title="My colour" onClose={() => setShowMyColor(false)}>
+          <label style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 16, fontSize: 15, minHeight: 44 }}>
+            <span>
+              Colour of my events in {groupName}
+              <span style={{ display: 'block', fontSize: 13, color: 'var(--text-3)' }}>Saved when you pick one.</span>
+            </span>
+            <input type="color" value={myColor} onChange={(e) => handleMyColor(e.target.value)} style={swatch} />
+          </label>
+        </Modal>
+      )}
+
+      {showLeaveConfirm && (
+        <Modal title={`Leave ${groupName}?`} onClose={() => { setShowLeaveConfirm(false); setLeaveError(null) }}>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+            <p style={{ fontSize: 15, color: 'var(--text-2)' }}>You will lose access to all its events and tasks.</p>
+            {leaveError && <p role="alert" style={{ fontSize: 13, color: 'var(--danger)' }}>{leaveError}</p>}
+            <Button variant="danger" full disabled={leaving} onClick={leaveGroup}>{leaving ? 'Leaving…' : 'Leave group'}</Button>
+            <Button variant="secondary" full onClick={() => { setShowLeaveConfirm(false); setLeaveError(null) }}>Cancel</Button>
+          </div>
+        </Modal>
+      )}
+
+      {showDeleteConfirm && (
+        <Modal title={`Delete ${groupName}?`} onClose={() => { setShowDeleteConfirm(false); setDeleteError(null) }}>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+            <p style={{ fontSize: 15, color: 'var(--text-2)' }}>This permanently deletes the group and everything in it, and cannot be undone:</p>
+            <GroupDeletePreview groupId={groupId!} />
+            {deleteError && <p role="alert" style={{ fontSize: 13, color: 'var(--danger)' }}>{deleteError}</p>}
+            <Button variant="danger" full disabled={deleting} onClick={deleteGroup}>{deleting ? 'Deleting…' : 'Delete group'}</Button>
+            <Button variant="secondary" full onClick={() => { setShowDeleteConfirm(false); setDeleteError(null) }}>Cancel</Button>
+          </div>
+        </Modal>
+      )}
 
       {/* Invite modal */}
       {inviteOpen && (
@@ -1926,7 +1312,7 @@ export default function GroupDetailPage() {
 
       {/* Edit group modal */}
       {showEditModal && (
-        <Modal title="Edit group" onClose={() => setShowEditModal(false)}>
+        <Modal title="Group settings" onClose={() => setShowEditModal(false)}>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
             {/* Title */}
             <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
@@ -2000,6 +1386,11 @@ export default function GroupDetailPage() {
               </div>
             </div>
 
+            <label style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 16, fontSize: 15, minHeight: 44 }}>
+              Shared group colour
+              <input type="color" value={groupColor} onChange={(e) => handleSharedColor(e.target.value)} style={swatch} />
+            </label>
+
             {/* Actions */}
             <div style={{ display: 'flex', gap: 10, paddingTop: 4 }}>
               <Button
@@ -2040,17 +1431,12 @@ export default function GroupDetailPage() {
         <EventFormModal
           event={null}
           selectInfo={null}
-          groups={[{ groups_id: String(groupId), groups_title: groupTitle || 'This group', groups_description: '', tag_name: groupTag }]}
+          groups={[thisGroup]}
           currentUserId={currentUserId}
           onClose={() => setShowEventModal(false)}
           onSaved={() => {
             setShowEventModal(false)
-            // Reload events after creating
-            api.get('/renderEvents').then(({ data }) => {
-              if (data.success && Array.isArray(data.events)) {
-                setEvents(data.events.filter((e: CalEvent) => String(e.extendedProps?.groupsId) === String(groupId)))
-              }
-            }).catch(() => {})
+            reloadGroupEvents()
           }}
         />
       )}

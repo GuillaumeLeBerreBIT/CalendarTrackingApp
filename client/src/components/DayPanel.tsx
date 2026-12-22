@@ -5,11 +5,15 @@ import Button from '@/components/ui/Button'
 import { timeOf, isTentative } from '@/components/MonthGrid'
 
 interface Props {
-  dateKey: string
+  /** null = no day to show (agenda with nothing ahead) */
+  dateKey: string | null
   events: CalEvent[]
   onEventClick: (ev: CalEvent) => void
   onAdd: () => void
   colorOf: (ev: CalEvent) => string
+  /** Small label above the date ("Next up") */
+  kicker?: string
+  emptyText?: string
   /** Rendered under the day's events (the calendar filter) */
   footer?: ReactNode
 }
@@ -21,10 +25,10 @@ function timeRange(ev: CalEvent): string {
   return end && end !== start ? `${start} – ${end}` : start
 }
 
-export default function DayPanel({ dateKey, events, onEventClick, onAdd, colorOf, footer }: Props) {
-  const date = new Date(`${dateKey}T00:00:00`)
-  const weekday = date.toLocaleDateString('en-GB', { weekday: 'long' })
-  const dayMonth = date.toLocaleDateString('en-GB', { day: 'numeric', month: 'long' })
+export default function DayPanel({ dateKey, events, onEventClick, onAdd, colorOf, kicker, emptyText = 'Nothing planned.', footer }: Props) {
+  const date = dateKey ? new Date(`${dateKey}T00:00:00`) : null
+  const weekday = date?.toLocaleDateString('en-GB', { weekday: 'long' })
+  const dayMonth = date?.toLocaleDateString('en-GB', { day: 'numeric', month: 'long' })
 
   return (
     <aside className="scroll" style={{
@@ -37,8 +41,8 @@ export default function DayPanel({ dateKey, events, onEventClick, onAdd, colorOf
       overflowY: 'auto',
     }}>
       <div style={{ padding: '20px 20px 8px' }}>
-        <p style={{ fontSize: 13, fontWeight: 500, color: 'var(--text-3)' }}>{weekday}</p>
-        <h2 style={{ fontSize: 22, fontWeight: 700, color: 'var(--text-1)' }}>{dayMonth}</h2>
+        <p style={{ fontSize: 13, fontWeight: 500, color: 'var(--text-3)' }}>{[kicker, weekday].filter(Boolean).join(' · ')}</p>
+        {dayMonth && <h2 style={{ fontSize: 22, fontWeight: 700, color: 'var(--text-1)' }}>{dayMonth}</h2>}
       </div>
 
       <div style={{ padding: '4px 12px 12px', display: 'flex', flexDirection: 'column', gap: 6 }}>
@@ -78,7 +82,7 @@ export default function DayPanel({ dateKey, events, onEventClick, onAdd, colorOf
         })}
         {events.length === 0 && (
           <div style={{ padding: '20px 8px', textAlign: 'center', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 10 }}>
-            <p style={{ fontSize: 14, color: 'var(--text-3)' }}>Nothing planned.</p>
+            <p style={{ fontSize: 14, color: 'var(--text-3)' }}>{emptyText}</p>
             <Button variant="secondary" onClick={onAdd}>Add an event</Button>
           </div>
         )}

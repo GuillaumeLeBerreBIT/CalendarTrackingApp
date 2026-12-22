@@ -1,19 +1,19 @@
 import express from 'express';
 import authRequire from '../utils/utils.js';
 import { supabaseAdmin } from '../db/supabase.js';
+import { habitToday, editableFrom, checkLogDate } from '../utils/habitDates.js';
 
 const router = express.Router();
 
 // ─── Helpers ────────────────────────────────────────────────────────────────
 
+// "Today" is the calendar date in EVENT_TZ, not the UTC date.
 function todayStr() {
-  return new Date().toISOString().slice(0, 10);
+  return habitToday();
 }
 
 function utcDateStr(offsetDays = 0) {
-  const d = new Date();
-  d.setUTCDate(d.getUTCDate() + offsetDays);
-  return d.toISOString().slice(0, 10);
+  return addUTCDays(habitToday(), offsetDays);
 }
 
 function addUTCDays(dateStr, days) {
@@ -108,6 +108,9 @@ router.get('/habits', authRequire, async (req, res) => {
 
   if (habitsError) return res.status(500).json({ success: false, error: habitsError.message });
 
+  const today = habitToday();
+  const windowStart = editableFrom(today);
+
   const enriched = await Promise.all(
     (habits || []).map(async (habit) => {
       const { data: allCompletions } = await req.supabase
@@ -118,8 +121,7 @@ router.get('/habits', authRequire, async (req, res) => {
         .order('completed_date', { ascending: false });
 
       const allDates = (allCompletions || []).map((c) => c.completed_date);
-      const cutoff = addUTCDays(utcDateStr(), -83);
-      const completionHistory = allDates.filter((d) => d >= cutoff);
+      const completionHistory = allDates.filter((d) => d >= windowStart);
       const { completedToday, recentDays, streak } = calcStats(allDates, habit.frequency);
       const { currentWeekTarget, currentWeekCompletions } = computeWeeklyProgress(habit, allDates);
 
@@ -127,7 +129,7 @@ router.get('/habits', authRequire, async (req, res) => {
     }),
   );
 
-  return res.json({ success: true, habits: enriched });
+  return res.json({ success: true, today, editableFrom: windowStart, habits: enriched });
 });
 
 // ─── POST /habits ─────────────────────────────────────────────────────────────
@@ -262,7 +264,9 @@ router.put('/habits/:id', authRequire, async (req, res) => {
 
 // ─── POST /habits/:id/log ─────────────────────────────────────────────────────
 
-router.post('/habits/:id/log', authRequire, async (req, res) => {
+// Toggles TODAY's completion. This is the only path that touches XP, group
+// challenges and pacts; backfilled days (PUT below) never do.
+async function toggleToday(req, res) {
   const habitId = parseInt(req.params.id, 10);
   if (isNaN(habitId)) return res.status(400).json({ success: false, error: 'Invalid habit id.' });
 
@@ -465,6 +469,85 @@ router.post('/habits/:id/log', authRequire, async (req, res) => {
   }
 
   return res.json({ success: true, completedToday: true, xpEarned, multiplier, newTotalXp: finalTotalXp, weeklyTargetHit, bonusXp });
+}
+
+router.post('/habits/:id/log', authRequire, toggleToday);
+
+// ─── PUT /habits/:id/log/:date ────────────────────────────────────────────────
+// Toggle a past day (inside the heatmap window). Backfills fix the personal
+// streak and heatmap only: no XP, challenge, pact or weekly-bonus effect, and
+// un-logging never reverses credit already given.
+
+router.put('/habits/:id/log/:date', authRequire, async (req, res) => {
+  const habitId = parseInt(req.params.id, 10);
+  if (isNaN(habitId)) return res.status(400).json({ success: false, error: 'Invalid habit id.' });
+
+  const today = habitToday();
+  const date = req.params.date;
+  const check = checkLogDate(date, today);
+  if (!check.ok) return res.status(400).json({ success: false, error: check.error });
+
+  const userId = req.cookies.userId;
+  const { data: habit, error: habitError } = await req.supabase
+    .from('habits')
+    .select('*')
+    .eq('habit_id', habitId)
+    .eq('user_id', userId)
+    .maybeSingle();
+  if (habitError) return res.status(500).json({ success: false, error: habitError.message });
+  if (!habit) return res.status(404).json({ success: false, error: 'Habit not found.' });
+
+  if (date === today) return toggleToday(req, res);
+
+  const { data: existing, error: fetchError } = await req.supabase
+    .from('habit_completions')
+    .select('habit_id')
+    .eq('habit_id', habitId)
+    .eq('user_id', userId)
+    .eq('completed_date', date)
+    .maybeSingle();
+  if (fetchError) return res.status(500).json({ success: false, error: fetchError.message });
+
+  let completed;
+  if (existing) {
+    const { error } = await req.supabase
+      .from('habit_completions')
+      .delete()
+      .eq('habit_id', habitId)
+      .eq('user_id', userId)
+      .eq('completed_date', date);
+    if (error) return res.status(500).json({ success: false, error: error.message });
+    completed = false;
+  } else {
+    const { error } = await req.supabase
+      .from('habit_completions')
+      .insert([{ habit_id: habitId, user_id: userId, completed_date: date, is_backfill: true }]);
+    // 23505 = a concurrent tap already logged this day: the end state is the same.
+    if (error && error.code !== '23505') return res.status(500).json({ success: false, error: error.message });
+    completed = true;
+  }
+
+  const { data: all, error: allError } = await req.supabase
+    .from('habit_completions')
+    .select('completed_date')
+    .eq('habit_id', habitId)
+    .eq('user_id', userId)
+    .order('completed_date', { ascending: false });
+  if (allError) return res.status(500).json({ success: false, error: allError.message });
+
+  const allDates = (all || []).map((c) => c.completed_date);
+  const { completedToday, streak } = calcStats(allDates, habit.frequency);
+  const { currentWeekCompletions } = computeWeeklyProgress(habit, allDates);
+  const from = editableFrom(today);
+
+  return res.json({
+    success: true,
+    completed,
+    completedToday,
+    streak,
+    currentWeekCompletions,
+    completionHistory: allDates.filter((d) => d >= from),
+  });
 });
 
 // ─── GET /groups/:groupId/habits ──────────────────────────────────────────────

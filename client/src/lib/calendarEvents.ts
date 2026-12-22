@@ -41,3 +41,22 @@ export function eventWindow(monthDate: Date, today: Date = new Date()): { from: 
   const yearOut = addDaysStr(t, 365)
   return { from: gridFrom < t ? gridFrom : t, to: gridTo > yearOut ? gridTo : yearOut }
 }
+
+/**
+ * An open vote is shown on every date it proposes. Each copy carries `proposalOf`
+ * (the real event id), so opening one opens the event with its vote.
+ */
+export function expandProposals(events: CalEvent[]): CalEvent[] {
+  return events.flatMap((ev) => {
+    const options = ev.extendedProps?.status === 'tentative' ? ev.extendedProps.dateOptions ?? [] : []
+    if (options.length === 0) return [ev]
+    return options.map((o) => ({
+      ...ev,
+      id: `${ev.id}:option:${o.optionId}`,
+      start: o.startTime ? `${o.startDate}T${o.startTime}` : o.startDate,
+      end: (o.endDate || o.startDate) + (o.startTime ? `T${o.endTime || o.startTime}` : ''),
+      allDay: !o.startTime,
+      extendedProps: { ...ev.extendedProps, proposalOf: ev.id },
+    }))
+  })
+}

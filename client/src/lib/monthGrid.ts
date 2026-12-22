@@ -71,6 +71,26 @@ export function eventsOnDay(events: CalEvent[], key: string): CalEvent[] {
     .sort((a, b) => sortKey(a).localeCompare(sortKey(b)))
 }
 
+/** First day after `afterKey` with an event on it (multi-day events count on every day they cover). */
+export function nextDayWithEvents(events: CalEvent[], afterKey: string): string | null {
+  const from = addDaysStr(afterKey, 1)
+  let next: string | null = null
+  for (const ev of events) {
+    const start = ev.start.split('T')[0]
+    const end = (ev.end ?? ev.start).split('T')[0]
+    if (start < from && end < from) continue
+    const day = start < from ? from : start
+    if (next === null || day < next) next = day
+  }
+  return next
+}
+
+/** The day to select when a month opens: today in the current month, otherwise the 1st. month0 is 0-based. */
+export function dayForMonth(year: number, month0: number, todayKey: string): string {
+  const first = `${year}-${pad(month0 + 1)}-01`
+  return todayKey.startsWith(first.slice(0, 7)) ? todayKey : first
+}
+
 /**
  * month0 is 0-based (January = 0). Returns one MonthWeek per row (4–6 rows).
  * `maxChips` caps the chips per day including the lanes reserved above them;

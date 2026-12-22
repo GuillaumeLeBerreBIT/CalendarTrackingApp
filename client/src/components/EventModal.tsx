@@ -2,7 +2,8 @@ import { useState, useEffect } from 'react'
 import { useNavigate } from 'react-router-dom'
 import Icon from '@/components/ui/Icon'
 import CountdownPill from '@/components/CountdownPill'
-import { IconButton } from '@/components/ui/Button'
+import Menu from '@/components/ui/Menu'
+import DateVote from '@/components/DateVote'
 import Sheet from '@/components/ui/Sheet'
 import { Segmented } from '@/components/ui/Primitives'
 import { InsetGroup, InsetRow } from '@/components/ui/Controls'
@@ -54,9 +55,13 @@ interface EventModalProps {
   onDeleted?: () => void
   currentUserId?: string
   onRsvp?: () => void
+  /** The organiser picked a date: the vote is over */
+  onDateConfirmed?: () => void
+  /** Where the back row returns to */
+  backLabel?: string
 }
 
-export default function EventModal({ data, onClose, onEdit, onDeleted, currentUserId, onRsvp }: EventModalProps) {
+export default function EventModal({ data, onClose, onEdit, onDeleted, currentUserId, onRsvp, onDateConfirmed, backLabel = 'Calendar' }: EventModalProps) {
   const navigate = useNavigate()
   const isCalEvent = true
   const eventId = data.id
@@ -139,8 +144,8 @@ export default function EventModal({ data, onClose, onEdit, onDeleted, currentUs
   // the participant list to get their username; show "You" for the current user.
   const createdById = calEvent?.extendedProps?.createdBy ?? null
 
-  // Show RSVP for any group event (not just when user appears in participant list)
-  const showRsvp = isGroupEvent
+  // RSVP for any group event (not just when user appears in participant list), once it has a date
+  const showRsvp = isGroupEvent && calEvent?.extendedProps?.status !== 'tentative'
 
   async function handleRsvp(status: 'going' | 'maybe' | 'no') {
     setRsvp(status)
@@ -208,7 +213,7 @@ export default function EventModal({ data, onClose, onEdit, onDeleted, currentUs
   // Display shape for a calendar event
   const title  = data.title
   const blurb  = data.extendedProps?.description ?? ''
-  const dateText = formatWhen(data)
+  const dateText = data.extendedProps?.status === 'tentative' ? 'Date to be decided' : formatWhen(data)
 
   // Edit/Delete actions are gated on management rights (creator OR group admin),
   // independent of whether the user is an invited participant.
@@ -235,6 +240,12 @@ export default function EventModal({ data, onClose, onEdit, onDeleted, currentUs
       : `${reminderMins} min before`)
     : null
 
+  const menuItems = [
+    ...(canManage && onEdit ? [{ label: 'Edit event', onSelect: onEdit }] : []),
+    ...(calEvent?.extendedProps?.publicToken ? [{ label: 'Share link', onSelect: handleShare }] : []),
+    ...(canManage ? [{ label: deleting ? 'Deleting…' : 'Delete event', onSelect: handleDelete, danger: true, disabled: deleting }] : []),
+  ]
+
   return (
     <>
       <Sheet
@@ -247,16 +258,11 @@ export default function EventModal({ data, onClose, onEdit, onDeleted, currentUs
               display: 'flex', alignItems: 'center', gap: 2, height: 44, padding: '0 8px', border: 0,
               background: 'transparent', fontSize: 15, color: 'var(--text-1)', cursor: 'pointer',
             }}>
-              <Icon name="chevL" size={18} sw={2.2} />Calendar
+              <Icon name="chevL" size={18} sw={2.2} />{backLabel}
             </button>
             <span style={{ display: 'flex', alignItems: 'center' }}>
-              {calEvent?.extendedProps?.publicToken && (
-                shareCopied
-                  ? <span style={{ fontSize: 13, fontWeight: 500, color: 'var(--text-2)', padding: '0 8px' }}>Link copied</span>
-                  : <IconButton name="share" size={44} isz={18} title="Share link" onClick={handleShare} />
-              )}
-              {canManage && <IconButton name="edit" size={44} isz={18} title="Edit event" onClick={onEdit} />}
-              {canManage && <IconButton name="trash" size={44} isz={18} title={deleting ? 'Deleting…' : 'Delete event'} onClick={deleting ? undefined : handleDelete} />}
+              {shareCopied && <span role="status" style={{ fontSize: 13, fontWeight: 500, color: 'var(--text-2)', padding: '0 8px' }}>Link copied</span>}
+              {menuItems.length > 0 && <Menu label="Event options" items={menuItems} />}
             </span>
           </div>
         }
@@ -287,13 +293,19 @@ export default function EventModal({ data, onClose, onEdit, onDeleted, currentUs
               {location && <div style={metaRow}><Icon name="pin" size={18} sw={1.8} style={metaIcon} />{location}</div>}
               {data.extendedProps?.isRecurring && <div style={metaRow}><Icon name="repeat" size={18} sw={1.8} style={metaIcon} />Repeats</div>}
               {reminderText && <div style={metaRow}><Icon name="bell" size={18} sw={1.8} style={metaIcon} />Reminder {reminderText}</div>}
-              {data.start && new Date(data.start) > new Date() && <div style={{ ...metaRow, minHeight: 24 }}><CountdownPill targetDate={data.start} size="sm" /></div>}
+              {!isTentativeEv && data.start && new Date(data.start) > new Date() && <div style={{ ...metaRow, minHeight: 24 }}><CountdownPill targetDate={data.start} size="sm" /></div>}
             </div>
             {blurb && <p style={{ margin: '12px 0 0', fontSize: 15, color: 'var(--text-2)', lineHeight: 1.55, whiteSpace: 'pre-wrap' }}>{blurb}</p>}
           </div>
 
+          {isTentativeEv && (
+            <div style={{ padding: '20px 16px 0' }}>
+              <DateVote event={data} currentUserId={currentUserId} onChanged={onRsvp} onConfirmed={onDateConfirmed} />
+            </div>
+          )}
+
           {/* People + RSVP */}
-          {(liveParticipants.length > 0 || showRsvp) && (
+          {!isTentativeEv && (liveParticipants.length > 0 || showRsvp) && (
             <div style={{ margin: '16px 16px 0', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
               <button type="button" onClick={() => setShowPeople(v => !v)} aria-expanded={showPeople}
                 style={{ display: 'flex', alignItems: 'center', gap: 8, border: 0, background: 'transparent', padding: 0, cursor: 'pointer' }}>
@@ -311,7 +323,10 @@ export default function EventModal({ data, onClose, onEdit, onDeleted, currentUs
               )}
             </div>
           )}
-          {showPeople && liveParticipants.length > 0 && (
+          {showRsvp && !rsvp && (
+            <p style={{ margin: '8px 16px 0', fontSize: 13, color: 'var(--text-3)' }}>You haven't answered yet.</p>
+          )}
+          {showPeople && !isTentativeEv && liveParticipants.length > 0 && (
             <div style={{ padding: '12px 16px 0' }}>
               <InsetGroup>
                 {[...liveParticipants]
