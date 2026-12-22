@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { buildMonthGrid, buildMonthWeeks, weekKeys, isWeekendKey, eventsOnDay } from "../client/src/lib/monthGrid.ts";
+import { buildMonthGrid, buildMonthWeeks, weekKeys, isWeekendKey, eventsOnDay, nextDayWithEvents, dayForMonth } from "../client/src/lib/monthGrid.ts";
 
 const timed = (id, day, hhmm) => ({ id, title: id, start: `${day}T${hhmm}:00`, end: `${day}T${hhmm}:00`, allDay: false });
 const allDay = (id, start, end) => ({ id, title: id, start, end, allDay: true });
@@ -113,5 +113,39 @@ describe("weekKeys / isWeekendKey", () => {
     expect(isWeekendKey("2026-12-26")).toBe(true);
     expect(isWeekendKey("2026-12-27")).toBe(true);
     expect(isWeekendKey("2026-12-25")).toBe(false);
+  });
+});
+
+describe("nextDayWithEvents", () => {
+  it("returns the first day after the given one that has events, skipping empty days", () => {
+    const evs = [timed("late", "2026-12-28", "09:00"), timed("soon", "2026-12-25", "18:00")];
+    expect(nextDayWithEvents(evs, "2026-12-22")).toBe("2026-12-25");
+  });
+
+  it("ignores the given day itself and everything before it", () => {
+    const evs = [timed("past", "2026-12-20", "09:00"), timed("today", "2026-12-22", "09:00")];
+    expect(nextDayWithEvents(evs, "2026-12-22")).toBeNull();
+  });
+
+  it("counts a multi-day event on each day it covers, last day included", () => {
+    const holiday = [allDay("holiday", "2026-12-20", "2026-12-23")];
+    expect(nextDayWithEvents(holiday, "2026-12-22")).toBe("2026-12-23");
+    expect(nextDayWithEvents(holiday, "2026-12-23")).toBeNull();
+  });
+
+  it("crosses into the next year", () => {
+    expect(nextDayWithEvents([timed("ny", "2027-01-02", "11:00")], "2026-12-31")).toBe("2027-01-02");
+  });
+
+  it("returns null without events", () => {
+    expect(nextDayWithEvents([], "2026-12-22")).toBeNull();
+  });
+});
+
+describe("dayForMonth", () => {
+  it("picks today in the current month and the 1st in any other", () => {
+    expect(dayForMonth(2026, 11, "2026-12-22")).toBe("2026-12-22");
+    expect(dayForMonth(2027, 0, "2026-12-22")).toBe("2027-01-01");
+    expect(dayForMonth(2025, 11, "2026-12-22")).toBe("2025-12-01");
   });
 });
