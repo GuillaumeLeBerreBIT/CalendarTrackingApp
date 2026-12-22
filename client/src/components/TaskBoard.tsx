@@ -147,7 +147,7 @@ export default function TaskBoard({ taskLists, groups, currentUserId, onChanged 
           disabled={adding}
           onChange={(e) => setTitle(e.target.value)}
           onKeyDown={(e) => { if (e.key === 'Enter' && !e.nativeEvent.isComposing) { e.preventDefault(); quickAdd() } }}
-          placeholder="Add a task, press Enter"
+          placeholder="Add a task"
           aria-label="Add a task"
           maxLength={200}
           style={{ ...quickFieldInput, flex: 1, minWidth: 0 }}

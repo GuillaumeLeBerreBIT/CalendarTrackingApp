@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react'
 import { useAuthStore } from '@/store/authStore'
 import { useNotificationStore } from '@/store/notificationStore'
 import Icon from '@/components/ui/Icon'
+import Logo from '@/components/ui/Logo'
 import { IconButton } from '@/components/ui/Button'
 import PWAInstallBanner from '@/components/PWAInstallBanner'
 
@@ -127,7 +128,8 @@ export default function AppShell() {
       top: 0,
     }}>
       {/* Wordmark */}
-      <div style={{ fontSize: 17, fontWeight: 700, letterSpacing: '-0.03em', color: 'var(--text-1)', padding: '4px 10px 16px' }}>
+      <div style={{ fontSize: 17, fontWeight: 700, letterSpacing: '-0.03em', color: 'var(--text-1)', padding: '4px 10px 16px', display: 'flex', alignItems: 'center', gap: 9 }}>
+        <Logo />
         eventli
       </div>
 

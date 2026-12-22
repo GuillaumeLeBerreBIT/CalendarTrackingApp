@@ -38,7 +38,7 @@ routes/
                            also /api/push/vapid-public-key, /api/push/subscribe
   events.js              — /api/parseEvent and event CRUD, /api/renderEvents
   groups.js              — /api/groups and group management
-  todo.js                — /api/todo and task/task-list management
+  todo.js                — /api/todo and task/task-list management (DELETE /api/task/:taskId for any group member)
   habits.js              — /api/habits CRUD + /api/habits/:id/log (XP, pact increment)
   timers.js              — /api/timers CRUD (Pomodoro/countdown timers)
   lists.js               — /api/lists shopping lists (personal or per group) + items; /api/events/:id/wishlist (GET/POST, one per event)
@@ -85,7 +85,7 @@ client/
   vite.config.ts         — Vite config: /api proxy to :3000, @ alias, VitePWA plugin
   public/
     manifest.webmanifest — PWA manifest (name, icons, display: standalone)
-    icons/               — App icons (192px, 512px)
+    icons/               — App icons: 192/512 (any), maskable-512, apple-touch-icon, badge-96 (white, notifications)
   src/
     index.css            — Eventli design system (CSS variables, dark/light tokens,
                            animations, nav-item classes)
@@ -102,6 +102,8 @@ client/
         Primitives.tsx   — Tag, Progress, Segmented (sm 28px / md 34px, `full`), Pill, RsvpPill, Section, Empty
         Controls.tsx     — Switch (44×26), Checkbox (square tasks / round shopping), InsetGroup + InsetRow,
                            fieldStyle / areaStyle / labelStyle, quickFieldWrap + quickFieldInput ("Add …, press Enter")
+        Menu.tsx         — "…" button + dropdown of actions (portalled; Esc closes only the menu)
+        Logo.tsx         — app mark ("e" in an ink box), same drawing as public/favicon.svg
         Sheet.tsx        — Sheet (bottom sheet on phone, right inspector on desktop; `confirmLabel` gives the
                            board's "Cancel · Title · Add" header, `header` replaces it), Disclosure
                            (folded optional section), SheetDialog (Sheet + padded body for small forms)
@@ -109,10 +111,13 @@ client/
                            the calendar filter lives there) + phone bottom nav (no top bar) + PWAInstallBanner
       ProtectedRoute.tsx — Checks auth via fetchMe(), redirects to /login if needed
       EventModal.tsx     — Event view in a Sheet (board PhoneWishlist): "‹ Calendar" row, hero, meta rows,
-                           avatars + Going/Maybe/No segmented, 8px bands before wishlist and comments
+                           avatars + Going/Maybe/No segmented (DateVote instead while voting is open), edit/share/delete in the "…" menu, 8px bands before wishlist and comments
       EventFormModal.tsx — Create/edit event in a Sheet (board PhoneEvent): big title, Date/Time/All day/Calendar
                            rows; Invite (name pills + "Everyone" = social), Location & note, Wishlist,
                            Repeat & reminder folded in one group. Calendar "Just me" = personal event
+      DateVote.tsx       — Yes/Maybe/No per proposed date, best overlap, propose a date, organiser confirms
+      TaskBoard.tsx      — Tasks grouped Today / Later / Done across lists (list pills, quick add, edit sheet, delete);
+                           used by TodoPage and a group's Tasks tab
       CountdownPill.tsx  — Live countdown badge (Xd Yh)
       HabitHeatmap.tsx   — 16-week completion grid (flex cells, tap-to-log today)
       WeeklyArc.tsx      — SVG ring showing weekly target progress
@@ -139,9 +144,12 @@ client/
       lists.ts           — splitPasted() (paste → items), isSafeLink(), splitDone()
       allDayDates.ts     — addDaysStr + inclusive ↔ exclusive all-day end helpers
       monthGrid.ts       — buildMonthWeeks() (weeks with bars + chips), buildMonthGrid() (flat cells), weekKeys(), eventsOnDay(), nextDayWithEvents(), dayForMonth(), isWeekendKey()
+      dateVotes.ts       — applyVote(), bestOption(), needsMyVote() for date voting
+      taskBuckets.ts     — bucketTasks() (overdue counts as Today, undated goes last in Later), dueLabel()
       theme.ts           — per-device theme preference (light/dark/system)
       calendarEvents.ts  — Calendar event normalisation,
-                           day coverage, agenda bucketing, fetch window
+                           day coverage, agenda bucketing, fetch window,
+                           expandProposals() (an open vote shows on every proposed date)
       recurrence.ts      — RRULE ⇄ recurrence editor state
       routines.ts        — Routine draft → /parseEvent payload, end presets, next-weekday helpers
       nlParser.ts        — Natural-language event parser ("Lunch Friday 1pm")
@@ -152,8 +160,9 @@ client/
                            event color theming, phone 2-row header (month + prev/next, then Month | Agenda + Today), locked events;
                            changing month selects today or the 1st, so + always uses a visible day
       GroupsPage.tsx     — Group cards grid + create group modal
-      GroupDetailPage.tsx— Group detail: members, events, tasks, pacts, challenges
-      TodoPage.tsx       — Task lists with progress bars and task management
+      GroupDetailPage.tsx— Group detail: tabs Events · Tasks · Pacts (+ challenges) · Members (+ activity); "needs your vote" card
+                           above the tabs on every tab; invite, colours, settings, leave and delete in the "…" menu
+      TodoPage.tsx       — Tasks (TaskBoard) and Shopping; the page title is the switch
       HabitsPage.tsx     — Personal habits: streak, heatmap, weekly arc (XP UI removed; backend still tracks)
       RoutinesPage.tsx   — Weekly routines (swim Mon/Tue…): list, quick-create sheet, stop/delete; reached from the sidebar ("Plan") or the phone calendar's "…" sheet
       CountdownsPage.tsx — Milestone countdowns (trips, big events) — reached like Routines; /timers redirects here
