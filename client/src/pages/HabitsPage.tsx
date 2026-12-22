@@ -8,6 +8,7 @@ import Button from '@/components/ui/Button'
 import Icon from '@/components/ui/Icon'
 import { Tag, Empty, Segmented } from '@/components/ui/Primitives'
 import HabitHeatmap from '@/components/HabitHeatmap'
+import HabitDetailSheet from '@/components/HabitDetailSheet'
 import WeeklyArc from '@/components/WeeklyArc'
 import type { GroupChallenge } from '@/types'
 
@@ -36,7 +37,7 @@ const PRESET_COLORS = [
 // ── Modal wrapper ─────────────────────────────────────────────────────────────
 
 // ── Log confirmation toast ────────────────────────────────────────────────────
-function LogToast({ weeklyHit }: { weeklyHit?: boolean }) {
+function LogToast({ text }: { text: string }) {
   return (
     <div style={{
       position: 'fixed',
@@ -55,7 +56,7 @@ function LogToast({ weeklyHit }: { weeklyHit?: boolean }) {
       animation: 'log-toast-in 0.25s ease, log-toast-out 0.3s ease 1.5s forwards',
       whiteSpace: 'nowrap',
     }}>
-      {weeklyHit ? 'Weekly goal hit ✓' : 'Logged ✓'}
+      {text}
     </div>
   )
 }
@@ -72,7 +73,11 @@ interface HabitCardProps {
   completionHistory: string[]
   currentWeekTarget?: number | null
   currentWeekCompletions?: number | null
+  today: string
+  editableFrom: string
   onLog: (id: number) => void
+  onToggleDay: (id: number, date: string) => void
+  onOpen: (id: number) => void
   onDelete: (id: number) => void
   confirmingDelete: boolean
   onConfirmDelete: (id: number) => void
@@ -83,7 +88,7 @@ function HabitCard({
   habit_id, title, frequency, emoji, color, streak,
   completedToday, completionHistory,
   currentWeekTarget, currentWeekCompletions,
-  onLog, onDelete, confirmingDelete, onConfirmDelete, onCancelDelete,
+  today, editableFrom, onLog, onToggleDay, onOpen, onDelete, confirmingDelete, onConfirmDelete, onCancelDelete,
 }: HabitCardProps) {
   const showFlame = streak >= 7
   const hasWeeklyTarget = !!currentWeekTarget && currentWeekTarget > 0
@@ -98,12 +103,18 @@ function HabitCard({
       {/* Header row */}
       <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 14 }}>
         <span style={{ fontSize: 24, lineHeight: 1, flexShrink: 0 }}>{emoji}</span>
-        <span style={{
-          fontSize: 16, fontWeight: 700, color: 'var(--text-1)',
-          flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
-        }}>
+        <button
+          type="button"
+          onClick={() => onOpen(habit_id)}
+          title="Open to log or fix earlier days"
+          style={{
+            fontSize: 16, fontWeight: 700, color: 'var(--text-1)', textAlign: 'left',
+            background: 'none', border: 'none', padding: 0, cursor: 'pointer',
+            flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
+          }}
+        >
           {title}
-        </span>
+        </button>
         <Tag tone="neutral">{frequency === 'daily' ? 'Daily' : 'Weekly'}</Tag>
         <Checkbox shape="round" checked={completedToday} onChange={() => onLog(habit_id)} label={completedToday ? `Undo today's log for ${title}` : `Log ${title} for today`} />
         <span style={{ width: 4 }} />
@@ -174,12 +185,13 @@ function HabitCard({
         </div>
       )}
 
-      {/* Heatmap — today's cell is the log/un-log button */}
+      {/* Heatmap — every past day is a button: tap to log a forgotten day or undo a slip */}
       <HabitHeatmap
         completionHistory={completionHistory}
         color={color}
-        onLogToday={() => onLog(habit_id)}
-        completedToday={completedToday}
+        today={today}
+        from={editableFrom}
+        onToggleDay={(date) => onToggleDay(habit_id, date)}
       />
     </div>
   )
@@ -413,10 +425,16 @@ function CreateHabitModal({ onClose }: { onClose: () => void }) {
 
 // ── HabitsPage ────────────────────────────────────────────────────────────────
 export default function HabitsPage() {
-  const { habits, loading, fetchHabits, logToday, deleteHabit } = useHabitStore()
+  const { habits, loading, today, editableFrom, fetchHabits, logToday, toggleDay, deleteHabit } = useHabitStore()
   const [showCreateModal, setShowCreateModal] = useState(false)
   const [deletingId, setDeletingId] = useState<number | null>(null)
-  const [logFlash, setLogFlash] = useState<{ weeklyHit: boolean } | null>(null)
+  const [logFlash, setLogFlash] = useState<string | null>(null)
+  const [openId, setOpenId] = useState<number | null>(null)
+
+  function flash(text: string) {
+    setLogFlash(text)
+    setTimeout(() => setLogFlash(null), 2000)
+  }
 
   useEffect(() => {
     fetchHabits()
@@ -424,16 +442,21 @@ export default function HabitsPage() {
 
   async function handleLog(id: number) {
     const result = await logToday(id)
-    if (result.completedToday) {
-      setLogFlash({ weeklyHit: !!result.weeklyTargetHit })
-      setTimeout(() => setLogFlash(null), 2000)
-    }
+    if (result.completedToday) flash(result.weeklyTargetHit ? 'Weekly goal hit ✓' : 'Logged ✓')
+  }
+
+  // Heatmap tap: today keeps the usual flow (weekly-goal toast); past days toggle a backfill.
+  async function handleToggleDay(id: number, date: string) {
+    if (date === today) return handleLog(id)
+    const wasLogged = habits.find((h) => h.habit_id === id)?.completionHistory?.includes(date)
+    await toggleDay(id, date)
+    flash(wasLogged ? 'Removed ✓' : 'Logged ✓')
   }
 
   return (
     <>
       {/* Log confirmation toast */}
-      {logFlash && <LogToast weeklyHit={logFlash.weeklyHit} />}
+      {logFlash && <LogToast text={logFlash} />}
 
       <div style={{
         maxWidth: 680,
@@ -474,13 +497,25 @@ export default function HabitsPage() {
               completionHistory={habit.completionHistory ?? []}
               currentWeekTarget={habit.currentWeekTarget}
               currentWeekCompletions={habit.currentWeekCompletions}
+              today={today}
+              editableFrom={editableFrom}
               onLog={handleLog}
+              onToggleDay={handleToggleDay}
+              onOpen={setOpenId}
               onDelete={(id) => { deleteHabit(id); setDeletingId(null) }}
               confirmingDelete={deletingId === habit.habit_id}
               onConfirmDelete={(id) => setDeletingId(id)}
               onCancelDelete={() => setDeletingId(null)}
             />
           ))
+        )}
+
+        {openId !== null && (
+          <HabitDetailSheet
+            habitId={openId}
+            onClose={() => setOpenId(null)}
+            onToggled={(_date, nowLogged) => flash(nowLogged ? 'Logged ✓' : 'Removed ✓')}
+          />
         )}
 
         {showCreateModal && <CreateHabitModal onClose={() => setShowCreateModal(false)} />}
