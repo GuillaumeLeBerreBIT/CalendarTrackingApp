@@ -409,7 +409,12 @@ export default function EventFormModal({ event, selectInfo, groups, currentUserI
 
           {/* ── When + calendar ── */}
           <div style={grp}>
-            {isTentative ? (
+            {isEdit && event?.extendedProps?.status === 'tentative' ? (
+              <div style={{ ...cell, borderTop: 'none', cursor: 'default' }}>
+                <span>Date</span>
+                <span style={val}>The group is voting</span>
+              </div>
+            ) : isTentative ? (
               <div style={{ ...panel, paddingTop: 12 }}>
                 {dateOptions.map((opt, idx) => (
                   <div key={idx} style={{ display: 'flex', alignItems: 'center', gap: 6 }}>

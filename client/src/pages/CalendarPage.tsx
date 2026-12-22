@@ -9,7 +9,7 @@ import MonthGrid from '@/components/MonthGrid'
 import DayPanel from '@/components/DayPanel'
 import WeekStrip from '@/components/WeekStrip'
 import { addDaysStr } from '@/lib/allDayDates'
-import { normalizeApiEvent, agendaDayKey, eventWindow } from '@/lib/calendarEvents'
+import { normalizeApiEvent, agendaDayKey, eventWindow, expandProposals } from '@/lib/calendarEvents'
 import { buildMonthWeeks, dayForMonth, eventsOnDay, nextDayWithEvents } from '@/lib/monthGrid'
 import Button, { IconButton } from '@/components/ui/Button'
 import { Segmented } from '@/components/ui/Primitives'
@@ -417,7 +417,9 @@ export default function CalendarPage() {
   }, [])
 
   function handleAgendaEventClick(ev: CalEvent) {
-    setSelectedEvent(ev)
+    // A proposed date opens the event it belongs to
+    const original = ev.extendedProps?.proposalOf
+    setSelectedEvent(original == null ? ev : events.find(e => e.id === original) ?? ev)
     setSelectInfo(null)
     setModalMode('view')
   }
@@ -441,8 +443,10 @@ export default function CalendarPage() {
 
   // Filter events for the calendar views based on active groups.
   const filteredEvents = useMemo(() => {
-    if (!groupsLoaded) return events  // show everything until user can see the filter panel
-    return events.filter(ev => {
+    // An open vote shows on every date it proposes
+    const shown = expandProposals(events)
+    if (!groupsLoaded) return shown  // show everything until user can see the filter panel
+    return shown.filter(ev => {
       if (ev.extendedProps?.externalSource === GOOGLE_SOURCE_ID) return activeGroups.has(GOOGLE_SOURCE_ID)
       const gid = String(ev.extendedProps?.groupsId ?? '')
       if (!gid) return activeGroups.has('self')
@@ -812,6 +816,7 @@ export default function CalendarPage() {
           onDeleted={() => { closeModal(); loadEvents({ silent: true }) }}
           currentUserId={currentUserId ?? undefined}
           onRsvp={() => loadEvents({ silent: true })}
+          onDateConfirmed={() => { closeModal(); loadEvents({ silent: true }) }}
         />
       )}
 
