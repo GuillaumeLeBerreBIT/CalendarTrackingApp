@@ -1,11 +1,55 @@
 import express from 'express';
 import authRequire from '../utils/utils.js';
 import { supabaseAdmin } from '../db/supabase.js';
+import { isGroupMember } from '../utils/groupAccess.js';
 import { habitToday, editableFrom, checkLogDate } from '../utils/habitDates.js';
 
 const router = express.Router();
 
 // ─── Helpers ────────────────────────────────────────────────────────────────
+
+// Same maximum as the habit form.
+const MAX_CONTRIBUTION = 100;
+const clampContribution = (value) => Math.max(1, Math.min(MAX_CONTRIBUTION, parseInt(value, 10) || 1));
+
+/**
+ * May this user link a habit to this group and/or challenge? Challenge progress
+ * is written with the admin client, so RLS does not guard it.
+ * Returns null when allowed, else { status, error }.
+ */
+async function checkHabitLinks(client, userId, groupId, challengeId) {
+  if (groupId && !(await isGroupMember(client, userId, groupId))) {
+    return { status: 403, error: 'Not a group member.' };
+  }
+  if (!challengeId) return null;
+  const { data: challenge, error } = await client
+    .from('group_challenges')
+    .select('groups_id')
+    .eq('challenge_id', challengeId)
+    .maybeSingle();
+  if (error) throw new Error(`challenge lookup failed: ${error.message}`);
+  if (!challenge || (groupId && challenge.groups_id !== groupId) ||
+      !(await isGroupMember(client, userId, challenge.groups_id))) {
+    return { status: 400, error: 'Challenge not found in this group.' };
+  }
+  return null;
+}
+
+/** Add (sign 1) or take back (sign -1) a habit's contribution to its challenge. */
+async function moveChallenge(client, userId, habit, sign) {
+  if (!habit?.challenge_id) return;
+  const { data: challenge } = await supabaseAdmin
+    .from('group_challenges')
+    .select('current_value, groups_id')
+    .eq('challenge_id', habit.challenge_id)
+    .single();
+  // Checked on every log: the link may be older than the membership.
+  if (!challenge || !(await isGroupMember(client, userId, challenge.groups_id))) return;
+  await supabaseAdmin
+    .from('group_challenges')
+    .update({ current_value: Math.max(0, challenge.current_value + sign * clampContribution(habit.contribution_value)) })
+    .eq('challenge_id', habit.challenge_id);
+}
 
 // "Today" is the calendar date in EVENT_TZ, not the UTC date.
 function todayStr() {
@@ -149,16 +193,8 @@ router.post('/habits', authRequire, async (req, res) => {
   const parsedGroupId = groups_id ? parseInt(groups_id, 10) || null : null;
   const parsedChallengeId = challenge_id ? parseInt(challenge_id, 10) || null : null;
 
-  // Verify challenge belongs to the specified group before linking
-  if (parsedChallengeId && parsedGroupId) {
-    const { data: ch } = await req.supabase
-      .from('group_challenges')
-      .select('challenge_id')
-      .eq('challenge_id', parsedChallengeId)
-      .eq('groups_id', parsedGroupId)
-      .maybeSingle();
-    if (!ch) return res.status(400).json({ success: false, error: 'Challenge not found in this group.' });
-  }
+  const denied = await checkHabitLinks(req.supabase, req.cookies.userId, parsedGroupId, parsedChallengeId);
+  if (denied) return res.status(denied.status).json({ success: false, error: denied.error });
 
   const { data: habit, error } = await req.supabase
     .from('habits')
@@ -170,7 +206,7 @@ router.post('/habits', authRequire, async (req, res) => {
       color: color || null,
       groups_id: parsedGroupId,
       challenge_id: parsedChallengeId,
-      contribution_value: parsedChallengeId ? Math.max(1, parseInt(contribution_value, 10) || 1) : null,
+      contribution_value: parsedChallengeId ? clampContribution(contribution_value) : null,
       xp_value: Math.max(1, Math.min(100, parseInt(xp_value, 10) || 10)),
       weekly_target: weeklyTargetNum,
       target_increment: weeklyTargetNum ? (parseInt(target_increment, 10) || 0) : 0,
@@ -223,19 +259,13 @@ router.put('/habits/:id', authRequire, async (req, res) => {
     ? (challenge_id ? parseInt(challenge_id, 10) || null : null)
     : undefined;
 
+  const denied = await checkHabitLinks(req.supabase, req.cookies.userId, updates.groups_id, parsedChallengeId);
+  if (denied) return res.status(denied.status).json({ success: false, error: denied.error });
+
   if (parsedChallengeId !== undefined) {
-    if (parsedChallengeId && updates.groups_id) {
-      const { data: ch } = await req.supabase
-        .from('group_challenges')
-        .select('challenge_id')
-        .eq('challenge_id', parsedChallengeId)
-        .eq('groups_id', updates.groups_id)
-        .maybeSingle();
-      if (!ch) return res.status(400).json({ success: false, error: 'Challenge not found in this group.' });
-    }
     updates.challenge_id = parsedChallengeId;
     updates.contribution_value = parsedChallengeId
-      ? Math.max(1, parseInt(contribution_value, 10) || 1)
+      ? clampContribution(contribution_value)
       : null;
   }
 
@@ -323,19 +353,7 @@ async function toggleToday(req, res) {
         .select('challenge_id, contribution_value')
         .eq('habit_id', habitId)
         .single();
-      if (habit?.challenge_id) {
-        const { data: challenge } = await supabaseAdmin
-          .from('group_challenges')
-          .select('current_value')
-          .eq('challenge_id', habit.challenge_id)
-          .single();
-        if (challenge) {
-          await supabaseAdmin
-            .from('group_challenges')
-            .update({ current_value: Math.max(0, challenge.current_value - (habit.contribution_value || 1)) })
-            .eq('challenge_id', habit.challenge_id);
-        }
-      }
+      await moveChallenge(req.supabase, userId, habit, -1);
     }
 
     // Reverse pact contribution
@@ -412,19 +430,7 @@ async function toggleToday(req, res) {
   ]);
 
   // Group challenge contribution
-  if (habit?.challenge_id) {
-    const { data: challenge } = await supabaseAdmin
-      .from('group_challenges')
-      .select('current_value')
-      .eq('challenge_id', habit.challenge_id)
-      .single();
-    if (challenge) {
-      await supabaseAdmin
-        .from('group_challenges')
-        .update({ current_value: challenge.current_value + (habit.contribution_value || 1) })
-        .eq('challenge_id', habit.challenge_id);
-    }
-  }
+  await moveChallenge(req.supabase, userId, habit, 1);
 
   // Pact contribution — find all active pacts in groups this user belongs to
   const { data: userMemberships } = await req.supabase

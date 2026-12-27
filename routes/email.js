@@ -8,6 +8,7 @@ import { supabaseAdmin } from '../db/supabase.js';
 import authRequire from '../utils/utils.js';
 import { EVENT_TZ, todayIn } from '../utils/wallClock.js';
 import { addDaysStr } from '../utils/recurrence.js';
+import { escapeHtml } from '../utils/escapeHtml.js';
 
 const router = express.Router();
 
@@ -42,9 +43,9 @@ export async function fetchDigestData(userId) {
     .from('events')
     .select(`
       event_id, event_title, all_day, start_time,
-      groups_id,
+      groups_id, created_by,
       groups ( groups_title ),
-      profiles_events!inner ( user_id )
+      profiles_events!inner ( user_id, rsvp_status )
     `)
     .eq('start_date', todayStr)
     .eq('profiles_events.user_id', userId);
@@ -58,9 +59,9 @@ export async function fetchDigestData(userId) {
     .from('events')
     .select(`
       event_id, event_title, all_day, start_date, start_time,
-      groups_id,
+      groups_id, created_by,
       groups ( groups_title ),
-      profiles_events!inner ( user_id )
+      profiles_events!inner ( user_id, rsvp_status )
     `)
     .gt('start_date', todayStr)
     .lte('start_date', sevenDaysStr)
@@ -83,6 +84,14 @@ export async function fetchDigestData(userId) {
   }
 
   const groupIds = (memberGroups || []).map((g) => g.groups_id);
+
+  // Anyone can add anyone to an event, so a stranger's invitation stays out of
+  // the email until it is accepted. Group events count while still a member.
+  const belongsInDigest = (e) =>
+    e.created_by === userId ||
+    (e.groups_id
+      ? groupIds.includes(e.groups_id)
+      : (e.profiles_events || []).some((p) => ['going', 'maybe'].includes(p.rsvp_status)));
 
   // -- Incomplete tasks in those groups, grouped by task list --
   let taskSummary = [];
@@ -125,14 +134,14 @@ export async function fetchDigestData(userId) {
   // Normalise event shapes
   const formatTime = (t) => (t ? t.slice(0, 5) : null); // HH:MM:SS -> HH:MM
 
-  const todayEvents = (todayEventsRaw || []).map((e) => ({
+  const todayEvents = (todayEventsRaw || []).filter(belongsInDigest).map((e) => ({
     title: e.event_title,
     allDay: e.all_day,
     startTime: formatTime(e.start_time),
     groupName: e.groups?.groups_title || null,
   }));
 
-  const upcomingEvents = (upcomingEventsRaw || []).map((e) => ({
+  const upcomingEvents = (upcomingEventsRaw || []).filter(belongsInDigest).map((e) => ({
     title: e.event_title,
     allDay: e.all_day,
     startDate: e.start_date,
@@ -161,8 +170,11 @@ function buildTextBody({ username, todayEvents, upcomingEvents, taskSummary, tod
     year: 'numeric',
   });
 
+  // Line breaks in user text could fake extra sections of this email.
+  const oneLine = (s) => String(s ?? '').replace(/\s+/g, ' ').trim();
+
   const lines = [];
-  lines.push(`Good morning ${username},`);
+  lines.push(`Good morning ${oneLine(username)},`);
   lines.push('');
   lines.push("Here's your day at a glance.");
   lines.push('');
@@ -174,8 +186,8 @@ function buildTextBody({ username, todayEvents, upcomingEvents, taskSummary, tod
   } else {
     todayEvents.forEach((e) => {
       const timeLabel = e.allDay ? 'All day' : e.startTime || 'All day';
-      const group = e.groupName ? ` (${e.groupName})` : '';
-      lines.push(`  • [${timeLabel}] ${e.title}${group}`);
+      const group = e.groupName ? ` (${oneLine(e.groupName)})` : '';
+      lines.push(`  • [${timeLabel}] ${oneLine(e.title)}${group}`);
     });
   }
   lines.push('');
@@ -186,7 +198,7 @@ function buildTextBody({ username, todayEvents, upcomingEvents, taskSummary, tod
     lines.push('  All caught up!');
   } else {
     taskSummary.forEach((t) => {
-      lines.push(`  • ${t.listTitle}: ${t.pendingCount} task${t.pendingCount === 1 ? '' : 's'} pending`);
+      lines.push(`  • ${oneLine(t.listTitle)}: ${t.pendingCount} task${t.pendingCount === 1 ? '' : 's'} pending`);
     });
   }
   lines.push('');
@@ -203,8 +215,8 @@ function buildTextBody({ username, todayEvents, upcomingEvents, taskSummary, tod
         month: 'short',
       });
       const timeLabel = e.allDay ? '' : e.startTime ? ` at ${e.startTime}` : '';
-      const group = e.groupName ? ` (${e.groupName})` : '';
-      lines.push(`  • ${dateLabel} — ${e.title}${timeLabel}${group}`);
+      const group = e.groupName ? ` (${oneLine(e.groupName)})` : '';
+      lines.push(`  • ${dateLabel} — ${oneLine(e.title)}${timeLabel}${group}`);
     });
   }
   lines.push('');
@@ -238,8 +250,8 @@ function buildHtmlBody({ username, todayEvents, upcomingEvents, taskSummary, tod
       : todayEvents
           .map((e) => {
             const timeLabel = e.allDay ? 'All day' : e.startTime || 'All day';
-            const groupTag = e.groupName ? `<span style="${tagStyle}">${e.groupName}</span>` : '';
-            return `<p style="${itemStyle}">&#8226; <strong>${timeLabel}</strong> &mdash; ${e.title}${groupTag}</p>`;
+            const groupTag = e.groupName ? `<span style="${tagStyle}">${escapeHtml(e.groupName)}</span>` : '';
+            return `<p style="${itemStyle}">&#8226; <strong>${timeLabel}</strong> &mdash; ${escapeHtml(e.title)}${groupTag}</p>`;
           })
           .join('');
 
@@ -249,7 +261,7 @@ function buildHtmlBody({ username, todayEvents, upcomingEvents, taskSummary, tod
       : taskSummary
           .map(
             (t) =>
-              `<p style="${itemStyle}">&#8226; ${t.listTitle}: <strong>${t.pendingCount} task${t.pendingCount === 1 ? '' : 's'} pending</strong></p>`
+              `<p style="${itemStyle}">&#8226; ${escapeHtml(t.listTitle)}: <strong>${t.pendingCount} task${t.pendingCount === 1 ? '' : 's'} pending</strong></p>`
           )
           .join('');
 
@@ -264,8 +276,8 @@ function buildHtmlBody({ username, todayEvents, upcomingEvents, taskSummary, tod
               month: 'short',
             });
             const timeLabel = e.allDay ? '' : e.startTime ? ` at ${e.startTime}` : '';
-            const groupTag = e.groupName ? `<span style="${tagStyle}">${e.groupName}</span>` : '';
-            return `<p style="${itemStyle}">&#8226; <strong>${dateLabel}</strong> &mdash; ${e.title}${timeLabel}${groupTag}</p>`;
+            const groupTag = e.groupName ? `<span style="${tagStyle}">${escapeHtml(e.groupName)}</span>` : '';
+            return `<p style="${itemStyle}">&#8226; <strong>${dateLabel}</strong> &mdash; ${escapeHtml(e.title)}${timeLabel}${groupTag}</p>`;
           })
           .join('');
 
@@ -278,7 +290,7 @@ function buildHtmlBody({ username, todayEvents, upcomingEvents, taskSummary, tod
       <table width="600" cellpadding="0" cellspacing="0" style="background:#ffffff;border-radius:8px;padding:40px;max-width:600px;width:100%;">
         <tr><td>
           <p style="font-size:13px;color:#9ca3af;margin:0 0 4px 0;">CalendarTracking</p>
-          <h1 style="font-size:22px;font-weight:700;color:#111827;margin:0 0 4px 0;">Good morning, ${username}</h1>
+          <h1 style="font-size:22px;font-weight:700;color:#111827;margin:0 0 4px 0;">Good morning, ${escapeHtml(username)}</h1>
           <p style="font-size:14px;color:#6b7280;margin:0 0 32px 0;">${dayLabel}</p>
 
           <div style="${sectionStyle}">
