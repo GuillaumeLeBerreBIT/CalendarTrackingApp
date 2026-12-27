@@ -13,6 +13,33 @@ export async function isGroupMember(client, userId, groupId) {
   return data.length > 0;
 }
 
+// Which of these users may this user add to an event? Members of the event's
+// group, or for a personal event anyone they share a group with. Without this,
+// any account could push invitations to every other user.
+export async function invitableUserIds(client, userId, groupId, ids) {
+  const wanted = [...new Set(ids)].filter((id) => typeof id === "string" && id !== userId);
+  if (wanted.length === 0) return [];
+  let groupIds = [groupId];
+  if (!groupId) {
+    const { data, error } = await client
+      .from("profiles_groups")
+      .select("groups_id")
+      .eq("user_id", userId)
+      .eq("invite_status", "accepted");
+    if (error) throw new Error(`group lookup failed: ${error.message}`);
+    groupIds = data.map((g) => g.groups_id);
+  }
+  if (groupIds.length === 0) return [];
+  const { data, error } = await client
+    .from("profiles_groups")
+    .select("user_id")
+    .in("groups_id", groupIds)
+    .eq("invite_status", "accepted");
+  if (error) throw new Error(`member lookup failed: ${error.message}`);
+  const members = new Set(data.map((m) => m.user_id));
+  return wanted.filter((id) => members.has(id));
+}
+
 // The event if the user created it, is an accepted member of its group, or is a participant.
 export async function canAccessEvent(client, userId, eventId) {
   const { data: event, error } = await client

@@ -1,4 +1,4 @@
-import supabase, { createUserClient} from "../db/supabase.js";
+import supabase, { createUserClient, supabaseAdmin } from "../db/supabase.js";
 
 export default async function authRequire (req, res, next) {
   const supaToken = req.cookies.authCookie;
@@ -107,6 +107,27 @@ async function refreshSession(req, res) {
 
   setSessionCookies(res, session, user);
   return { user, accessToken: session.access_token }
+}
+
+/**
+ * End this browser's session at Supabase, so a copied token stops working too.
+ * Best effort: logging out must succeed even when Supabase does not answer.
+ */
+export async function endSession(req) {
+  const { authCookie, refreshToken } = req.cookies;
+  const signOut = async (token) => {
+    const { error } = await supabaseAdmin.auth.admin.signOut(token, 'local');
+    return !error;
+  };
+  const end = async () => {
+    if (authCookie && (await signOut(authCookie))) return;
+    // The access token lives an hour, the session 30 days: get a fresh one.
+    if (refreshToken) await signOut((await exchangeRefreshToken(refreshToken)).session.access_token);
+  };
+  let timer;
+  const timeout = new Promise((resolve) => { timer = setTimeout(resolve, 3000); });
+  await Promise.race([end().catch((err) => console.warn('[logout]', err.message)), timeout]);
+  clearTimeout(timer);
 }
 
 export function setSessionCookies(res, session, user) {
