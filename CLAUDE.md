@@ -79,7 +79,8 @@ utils/
   google.js              — Google Calendar sync engine (tokens, push/pull, channels)
   reminderDedupe.js      — alreadySent() check on event_reminders_sent
   postgrestFilter.js     — sanitizeOrTerm() for values placed in .or() filters
-  groupAccess.js         — isGroupMember(), canAccessEvent() explicit access checks
+  groupAccess.js         — isGroupMember(), canAccessEvent() explicit access checks; invitableUserIds(): who may be added to an event
+  passwordLimiter.js     — wrong passwords per account, shared by login / delete account / change email
 tests/                   — Vitest, one file per module (route tests use a local
                            Supabase stand-in, no network)
 ```
@@ -154,6 +155,7 @@ client/
       design.ts          — Group color map, design constants
       lists.ts           — splitPasted() (paste → items), isSafeLink(), splitDone()
       allDayDates.ts     — addDaysStr + inclusive ↔ exclusive all-day end helpers
+      apiCache.ts        — API_CACHE name (used by sw.ts) + clearApiCache() on logout and login
       monthGrid.ts       — buildMonthWeeks() (weeks with bars + chips), buildMonthGrid() (flat cells), weekKeys(), eventsOnDay(), nextDayWithEvents(), dayForMonth(), isWeekendKey()
       dateVotes.ts       — applyVote(), bestOption(), needsMyVote() for date voting
       taskBuckets.ts     — bucketTasks() (overdue counts as Today, undated goes last in Later), dueLabel()
@@ -420,6 +422,7 @@ RESEND_API_KEY=
 - **Server-side Supabase clients must keep `persistSession: false, autoRefreshToken: false`** (see `db/supabase.js`). With defaults on, the shared client stores the last user's session and auto-rotates its refresh token in the background — invalidating the token in the browser's cookie and force-logging users out at JWT expiry (~1h). Never create a server client without these options.
 - **All-day `end_date` is inclusive** (10 → 15 Oct covers both days). Only `utils/google.js` and `utils/ical.js` convert to exclusive ends; the whole client stays inclusive (exception: `DateSelection.endStr` handed to EventFormModal for all-day picks is exclusive, converted back by `fromCalendarAllDayEnd`).
 - **Login email lives in Supabase Auth; `profiles.email` is a copy.** Change it only through `/api/account/email` + `/api/confirm-email-change`, never `auth.updateUser({ email })` (with this project's settings it accepts a link from the old inbox too). Needs `RESEND_API_KEY` and `APP_URL`; "Confirm email" on + "Secure email change" on in Supabase would block step 2.
+- **Access to a group's events follows membership**, never a leftover `profiles_events` row (`db/migrations/2026-12-27_event_access_membership.sql`, test: `db/tests/run_event_access_test.sh`). Removing or leaving deletes the person's replies to that group's events. Only add people to an event through `invitableUserIds()`.
 - **Deleting a group goes through `delete_group()`** (`db/migrations/2026-10-15_delete_group_rpc.sql`), one transaction via `supabaseAdmin.rpc` after the route's admin check. Never delete group data piecemeal from a route: a mid-way failure leaves the group half-deleted. Test the SQL with `db/tests/run_delete_group_test.sh` (needs Docker).
 - **Event times are naive wall clocks, read in `EVENT_TZ`** (`utils/wallClock.js`). Server code that needs a real instant (reminders, countdowns, cron times, "today") must use `wallClockToInstant()` / `todayIn()` — never `new Date(y, m, d, hh, mm)`, `getHours()` or `toISOString().slice(0,10)`, which read the host's zone (UTC in production) and made reminders fire ~2h late.
 - **Supabase query builders have no `.catch()`**: they are lazy thenables. Always `const { error } = await …`; a bare `.catch()` throws a TypeError and never sends the query.

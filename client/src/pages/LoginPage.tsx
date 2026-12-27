@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import api from '@/api/client'
+import { clearApiCache } from '@/lib/apiCache'
 import { useAuthStore } from '@/store/authStore'
 import Button from '@/components/ui/Button'
 import { Logo, Field } from '@/components/auth/AuthParts'
@@ -21,6 +22,8 @@ export default function LoginPage() {
     try {
       const { data } = await api.post('/login', { email, password })
       if (data.success) {
+        // Also covers sessions that ended without a logout (expired, revoked).
+        await clearApiCache()
         await fetchMe()
         navigate('/')
       }

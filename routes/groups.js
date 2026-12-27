@@ -7,6 +7,9 @@ import { sanitizeOrTerm } from "../utils/postgrestFilter.js";
 import { isGroupMember } from "../utils/groupAccess.js";
 const router = express.Router();
 
+// People one request may invite to a group.
+const MAX_INVITES = 50;
+
 // RLS hides a not-yet-accepted member's profile from the rest of the group, so the
 // profiles(...) embed comes back null for them. Fill in their username (never their
 // email) with one admin-client query. Mutates and returns `memberships`.
@@ -308,6 +311,9 @@ router.post('/inviteUsers', authRequire, async (req, res) => {
       return res.status(403).json({ success: false, error: 'Only group admins can invite members.' });
     }
 
+    if (!Array.isArray(req.body.userList) || req.body.userList.length > MAX_INVITES) {
+      return res.status(400).json({ success: false, error: `Invite at most ${MAX_INVITES} people at a time.` });
+    }
     const userIds = req.body.userList.map(u => u.user_id)
 
     const {data: users2Check, error: users2CheckError } = await req.supabase
@@ -397,6 +403,9 @@ router.post('/inviteUsers', authRequire, async (req, res) => {
 });
 
 router.post('/createGroup', authRequire, async (req, res) => {
+  if (Array.isArray(req.body.usersInvite) && req.body.usersInvite.length > MAX_INVITES) {
+    return res.status(400).json({ success: false, error: `Invite at most ${MAX_INVITES} people at a time.` });
+  }
 
   // Optional creator-picked color (hex only — same validation as setGroupSharedColor)
   const sharedColor = typeof req.body['shared-color'] === 'string' && /^#[0-9a-fA-F]{6}$/.test(req.body['shared-color'])
@@ -975,6 +984,18 @@ router.patch('/groups/:groupId', authRequire, async (req, res) => {
 
 // DELETE /api/groups/:groupId — delete group and all associated data (admin only)
 // Is the caller an admin of this group? (Delete and its preview are admin-only.)
+// Someone who left a group keeps no replies to its events: those rows would go on
+// giving them reminders and access to the event's wishlist and comments.
+async function removeGroupReplies(userId, groupId) {
+  const { data: events, error } = await supabaseAdmin
+    .from('events').select('event_id').eq('groups_id', groupId);
+  if (error) return console.error('[groups] could not list events of the left group:', error.message);
+  if (!events.length) return;
+  const { error: deleteError } = await supabaseAdmin
+    .from('profiles_events').delete().eq('user_id', userId).in('event_id', events.map((e) => e.event_id));
+  if (deleteError) console.error('[groups] could not remove replies:', deleteError.message);
+}
+
 async function isGroupAdmin(client, userId, groupId) {
   const { data, error } = await client
     .from('profiles_groups')
@@ -1102,6 +1123,7 @@ router.post('/groups/:groupId/leave', authRequire, async (req, res) => {
   if (deleteError) {
     return res.status(500).json({ success: false, error: deleteError.message });
   }
+  await removeGroupReplies(callerId, groupId);
 
   return res.json({ success: true });
 });
@@ -1140,6 +1162,7 @@ router.delete('/groups/:groupId/members/:userId', authRequire, async (req, res) 
   if (deleteError) {
     return res.status(500).json({ success: false, error: deleteError.message });
   }
+  await removeGroupReplies(userId, groupId);
 
   return res.json({ success: true });
 });

@@ -10,6 +10,7 @@ import { Section, Segmented } from '@/components/ui/Primitives'
 import { readThemePref, setThemePref, parseThemePref, type ThemePref } from '@/lib/theme'
 import { PHONE_MONTH_STYLES, parsePhoneMonthStyle, readPhoneMonthStyle, savePhoneMonthStyle } from '@/lib/phoneMonthStyle'
 import { Link, useLocation } from 'react-router-dom'
+import { clearApiCache } from '@/lib/apiCache'
 import { subscribeToPush } from '@/lib/pushNotifications'
 import type { NotificationPrefs, ProfileStats } from '@/types'
 
@@ -213,6 +214,7 @@ export default function ProfilePage() {
       const { data } = await api.post('/account/delete', { password: deletePassword })
       if (data.success) {
         // Account is gone — drop client state and bounce to login.
+        await clearApiCache()
         window.location.href = '/login'
       } else {
         setDeleteError(data.error ?? 'Could not delete your account.')

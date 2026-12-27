@@ -4,6 +4,7 @@ import { registerRoute } from 'workbox-routing'
 import { NetworkFirst } from 'workbox-strategies'
 import { ExpirationPlugin } from 'workbox-expiration'
 import { clientsClaim } from 'workbox-core'
+import { API_CACHE } from './lib/apiCache'
 
 declare const self: ServiceWorkerGlobalScope & typeof globalThis
 
@@ -27,7 +28,7 @@ precacheAndRoute(self.__WB_MANIFEST)
 registerRoute(
   ({ url, request }) => request.method === 'GET' && url.pathname.startsWith('/api/'),
   new NetworkFirst({
-    cacheName: 'api-cache',
+    cacheName: API_CACHE,
     networkTimeoutSeconds: 5,
     plugins: [
       new ExpirationPlugin({ maxEntries: 80, maxAgeSeconds: 60 * 60 * 6 }), // 6h max
