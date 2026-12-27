@@ -8,7 +8,7 @@ import { creatorTimeZone } from "../utils/eventTimeZone.js";
 import { notifyUsers } from "../utils/notifications.js";
 import { syncEventToGoogle } from "../utils/google.js";
 import { expandRecurringEvent, capRuleUntil, followingRule, expansionWindow, sameRule } from "../utils/recurrence.js";
-import { isGroupMember, canAccessEvent } from "../utils/groupAccess.js";
+import { isGroupMember, canAccessEvent, invitableUserIds } from "../utils/groupAccess.js";
 
 const router = express.Router()
 
@@ -70,9 +70,9 @@ router.post("/parseEvent", authRequire, async (req, res) => {
 
   // 2. Appointment events: explicitly selected participants as 'pending'
   if (Array.isArray(insertEventObj.participants)) {
-    insertEventObj.participants.forEach(p => {
-      if (p?.userId) rsvpByUser.set(p.userId, 'pending');
-    });
+    const ids = insertEventObj.participants.map((p) => p?.userId);
+    (await invitableUserIds(req.supabase, req.cookies.userId, targetGroupId, ids))
+      .forEach((id) => rsvpByUser.set(id, 'pending'));
   }
 
   // 3. Creator is always 'going' (overrides any pending status set above)
@@ -290,7 +290,8 @@ router.put('/parseEvent/:eventId', authRequire, async (req, res) => {
         .eq('event_id', eventId);
 
       if (masterParts && masterParts.length > 0) {
-        const copyRows = masterParts.map(p => ({
+        const keep = await invitableUserIds(req.supabase, req.cookies.userId, targetGroupId, masterParts.map((p) => p.user_id));
+        const copyRows = masterParts.filter((p) => p.user_id === req.cookies.userId || keep.includes(p.user_id)).map(p => ({
           user_id: p.user_id,
           event_id: newEventId,
           rsvp_status: p.rsvp_status,
@@ -368,9 +369,11 @@ router.put('/parseEvent/:eventId', authRequire, async (req, res) => {
 
     // Editing event details must NOT reset anyone's existing RSVP response.
     // Only ADD newly-invited people (as 'pending'); leave existing rows untouched.
-    const toInsert = newParticipants
-      .filter(p => p?.userId && !existingIds.includes(p.userId))
-      .map(p => ({ user_id: p.userId, event_id: eventId, rsvp_status: 'pending' }));
+    const newIds = (Array.isArray(newParticipants) ? newParticipants : [])
+      .map((p) => p?.userId)
+      .filter((id) => !existingIds.includes(id));
+    const toInsert = (await invitableUserIds(req.supabase, req.cookies.userId, targetGroupId, newIds))
+      .map((user_id) => ({ user_id, event_id: eventId, rsvp_status: 'pending' }));
 
     if (toInsert.length > 0) {
       const { error: insertError } = await req.supabase

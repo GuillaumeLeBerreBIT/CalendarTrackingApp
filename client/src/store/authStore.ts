@@ -1,6 +1,7 @@
 import { create } from 'zustand'
 import api from '@/api/client'
 import type { Profile } from '@/types'
+import { clearApiCache } from '@/lib/apiCache'
 import { subscribeToPush } from '@/lib/pushNotifications'
 
 interface AuthState {
@@ -41,6 +42,7 @@ export const useAuthStore = create<AuthState>((set) => ({
 
   logout: async () => {
     await api.post('/logout').catch(() => {})
+    await clearApiCache()
     set({ user: null, userId: null })
     window.location.href = '/login'
   },

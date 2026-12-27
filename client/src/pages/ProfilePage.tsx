@@ -5,10 +5,12 @@ import { useAuthStore } from '@/store/authStore'
 import api from '@/api/client'
 import Icon from '@/components/ui/Icon'
 import Button from '@/components/ui/Button'
+import ChangeEmailSheet from '@/components/ChangeEmailSheet'
 import { Section, Segmented } from '@/components/ui/Primitives'
 import { readThemePref, setThemePref, parseThemePref, type ThemePref } from '@/lib/theme'
 import { PHONE_MONTH_STYLES, parsePhoneMonthStyle, readPhoneMonthStyle, savePhoneMonthStyle } from '@/lib/phoneMonthStyle'
 import { Link, useLocation } from 'react-router-dom'
+import { clearApiCache } from '@/lib/apiCache'
 import { subscribeToPush } from '@/lib/pushNotifications'
 import type { NotificationPrefs, ProfileStats } from '@/types'
 
@@ -212,6 +214,7 @@ export default function ProfilePage() {
       const { data } = await api.post('/account/delete', { password: deletePassword })
       if (data.success) {
         // Account is gone — drop client state and bounce to login.
+        await clearApiCache()
         window.location.href = '/login'
       } else {
         setDeleteError(data.error ?? 'Could not delete your account.')
@@ -444,6 +447,8 @@ export default function ProfilePage() {
     }
   }
 
+  const [changingEmail, setChangingEmail] = useState(false)
+
   const letter = (user?.username?.[0] ?? user?.email?.[0] ?? 'Y').toUpperCase()
 
   const memberSince = user?.memberSince
@@ -552,7 +557,24 @@ export default function ProfilePage() {
             <p style={{ fontSize: 12.5, fontWeight: 600, color: 'var(--text-3)', margin: '0 0 4px' }}>
               Email
             </p>
-            <p style={{ fontSize: 14, color: 'var(--text-1)', margin: 0 }}>{user?.email}</p>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+              <p style={{ fontSize: 14, color: 'var(--text-1)', margin: 0, minWidth: 0, overflowWrap: 'anywhere' }}>{user?.email}</p>
+              <button
+                onClick={() => setChangingEmail(true)}
+                aria-label="Change email"
+                style={{
+                  background: 'none',
+                  border: 'none',
+                  cursor: 'pointer',
+                  fontSize: 12.5,
+                  fontWeight: 650,
+                  color: 'var(--accent)',
+                  padding: '4px 6px',
+                }}
+              >
+                Edit
+              </button>
+            </div>
           </div>
 
           {/* Username row */}
@@ -1287,6 +1309,10 @@ export default function ProfilePage() {
       >
         Log out
       </Button>
+
+      {changingEmail && user?.email && (
+        <ChangeEmailSheet currentEmail={user.email} onClose={() => setChangingEmail(false)} />
+      )}
     </div>
   )
 }

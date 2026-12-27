@@ -99,7 +99,7 @@ export async function fetchDigestData(userId) {
   if (groupIds.length > 0) {
     const { data: taskLists, error: taskListsError } = await supabaseAdmin
       .from('task_list')
-      .select('task_list_id, list_title')
+      .select('task_list_id, task_list_title')
       .in('groups_id', groupIds);
 
     if (taskListsError) {
@@ -127,7 +127,7 @@ export async function fetchDigestData(userId) {
 
       taskSummary = taskLists
         .filter((tl) => countByList[tl.task_list_id] > 0)
-        .map((tl) => ({ listTitle: tl.list_title, pendingCount: countByList[tl.task_list_id] }));
+        .map((tl) => ({ listTitle: tl.task_list_title, pendingCount: countByList[tl.task_list_id] }));
     }
   }
 

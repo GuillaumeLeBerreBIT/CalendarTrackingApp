@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import api from '@/api/client'
+import { clearApiCache } from '@/lib/apiCache'
 import { useAuthStore } from '@/store/authStore'
 import Button from '@/components/ui/Button'
 import Icon from '@/components/ui/Icon'
@@ -115,6 +116,7 @@ export default function RegisterPage() {
     setLoading(true)
     try {
       const { data } = await api.post('/register', form)
+      await clearApiCache()
       if (data.success) {
         await fetchMe()
         navigate('/')
