@@ -26,7 +26,7 @@ beforeAll(async () => {
       if (table === "profiles") return res.end(JSON.stringify({ username, email: "me@x.test", email_digest_enabled: true }));
       if (table === "events") return res.end(JSON.stringify(events));
       if (table === "profiles_groups") return res.end(JSON.stringify([{ groups_id: 7 }]));
-      if (table === "task_list") return res.end(JSON.stringify([{ task_list_id: 3, list_title: EVIL }]));
+      if (table === "task_list") return res.end(JSON.stringify([{ task_list_id: 3, task_list_title: EVIL }]));
       if (table === "task") return res.end(JSON.stringify([{ task_list_id: 3 }]));
       res.end("[]");
     });
