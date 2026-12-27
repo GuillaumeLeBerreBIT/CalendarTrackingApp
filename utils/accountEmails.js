@@ -1,11 +1,9 @@
 import { Resend } from "resend";
+import { escapeHtml } from "./escapeHtml.js";
 
 // Account emails the app sends itself (Supabase Auth sends the password reset).
 // Same sender as the daily digest in routes/email.js.
 const fromEmail = () => process.env.FROM_EMAIL || "Eventli <digest@mail.uniroo.dev>";
-
-const escapeHtml = (s) =>
-  String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 
 /**
  * Trimmed, lowercased address, or null when it can't be one. Deliberately

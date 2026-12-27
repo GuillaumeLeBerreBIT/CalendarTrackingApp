@@ -2,6 +2,7 @@ import express from "express";
 import authRequire from "../utils/utils.js";
 import webpush from "web-push";
 import { normalizeTime, isValidTimeZone } from "../utils/dailySummary.js";
+import { isAllowedPushEndpoint } from "../utils/pushEndpoint.js";
 
 webpush.setVapidDetails(
   "mailto:leberreguillaume.glb@gmail.com",
@@ -130,6 +131,9 @@ router.post("/push/subscribe", authRequire, async (req, res) => {
   const { endpoint, keys } = req.body || {};
   if (!endpoint || !keys?.p256dh || !keys?.auth) {
     return res.status(400).json({ success: false, error: "endpoint, keys.p256dh, and keys.auth are required." });
+  }
+  if (!isAllowedPushEndpoint(endpoint)) {
+    return res.status(400).json({ success: false, error: "Unsupported push service." });
   }
 
   const { error } = await req.supabase
