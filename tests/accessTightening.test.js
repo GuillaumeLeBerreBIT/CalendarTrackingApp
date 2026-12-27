@@ -63,6 +63,12 @@ beforeAll(async () => {
         }
         return body.password === PASSWORD ? send(200, session(ME, "login-jwt")) : send(400, { error_code: "invalid_credentials", msg: "Invalid login credentials" });
       }
+      if (url.pathname === "/auth/v1/verify") {
+        return body.token_hash === "good"
+          ? send(200, { ...session(ME, "recovery-jwt"), user: { id: ME, email: "AA@x.test" } })
+          : send(403, { error_code: "otp_expired", msg: "x" });
+      }
+      if (url.pathname.startsWith("/auth/v1/admin/users/")) return send(200, { id: ME });
       if (url.pathname === "/auth/v1/logout") return authState.logoutFails || auth === "expired-jwt" ? send(500, { msg: "x" }) : send(204);
 
       const name = url.pathname.replace("/rest/v1/", "");
@@ -152,9 +158,9 @@ describe("password guessing", () => {
 
   it("is limited per account across addresses, however the email is written", async () => {
     const codes = [];
-    for (let i = 0; i < 21; i++) codes.push((await login(i % 2 ? "Guess@x.test" : " guess@X.test ", "no")).status);
-    expect(codes.slice(0, 20).every((c) => c === 400)).toBe(true);
-    expect(codes[20]).toBe(429);
+    for (let i = 0; i < 11; i++) codes.push((await login(i % 2 ? "Guess@x.test" : " guess@X.test ", "no")).status);
+    expect(codes.slice(0, 10).every((c) => c === 400)).toBe(true);
+    expect(codes[10]).toBe(429);
     const blocked = await login("guess@x.test", PASSWORD);
     expect(blocked.status).toBe(429);
     expect((await blocked.json()).error).toMatch(/too many/i);
@@ -162,18 +168,31 @@ describe("password guessing", () => {
   });
 
   it("does not count successful logins", async () => {
-    for (let i = 0; i < 25; i++) expect((await login("regular@x.test", PASSWORD)).status).toBe(200);
+    for (let i = 0; i < 15; i++) expect((await login("regular@x.test", PASSWORD)).status).toBe(200);
   });
 
   it("shares one budget between login, account deletion and email change", async () => {
     const cookie = `authCookie=${id("ee")}`;
-    for (let i = 0; i < 7; i++) {
+    for (let i = 0; i < 4; i++) {
       expect((await call("POST", "/account/delete", { password: "no" }, cookie)).status).toBe(403);
       expect((await call("POST", "/account/email", { newEmail: "n@x.test", password: "no" }, cookie)).status).toBe(403);
-      if (i < 6) expect((await login("ee@x.test", "no")).status).toBe(400);
+      if (i < 2) expect((await login("ee@x.test", "no")).status).toBe(400);
     }
     expect((await call("POST", "/account/delete", { password: PASSWORD }, cookie)).status).toBe(429);
     expect((await login("ee@x.test", PASSWORD)).status).toBe(429);
+  });
+});
+
+describe("password guessing, after a reset", () => {
+  it("setting a new password through the emailed link lifts the block", async () => {
+    const login = () => call("POST", "/login", { email: "aa@x.test", password: PASSWORD }, "");
+    for (let i = 0; i < 10; i++) await call("POST", "/login", { email: "aa@x.test", password: "no" }, "");
+    expect((await login()).status).toBe(429);
+    const reset = (tokenHash) => call("POST", "/reset-password", { tokenHash, password: "Newpass1!", passwordConfirm: "Newpass1!" }, "");
+    expect((await reset("bad")).status).toBe(400);
+    expect((await login()).status).toBe(429);
+    expect((await reset("good")).status).toBe(200);
+    expect((await login()).status).toBe(200);
   });
 });
 

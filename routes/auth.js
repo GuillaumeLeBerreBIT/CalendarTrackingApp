@@ -3,7 +3,7 @@ import rateLimit from "express-rate-limit";
 import supabase, { supabaseAdmin, createAnonClient } from "../db/supabase.js";
 import { validatePassword, setSessionCookies, endSession } from "../utils/utils.js";
 import authRequire from "../utils/utils.js";
-import { passwordLimiter } from "../utils/passwordLimiter.js";
+import { passwordLimiter, clearPasswordAttempts } from "../utils/passwordLimiter.js";
 import { normalizeEmail, sendEmailChangeLink, sendEmailChangedNotice } from "../utils/accountEmails.js";
 
 const router = express.Router();
@@ -126,6 +126,8 @@ router.post("/reset-password", resetLimiter, async (req, res) => {
   if (updateError) {
     return res.status(400).json({ success: false, error: updateError.message });
   }
+
+  if (data.user.email) clearPasswordAttempts(data.user.email);
 
   // Anyone holding an old session (the reason people reset) is logged out.
   if (data.session?.access_token) {
