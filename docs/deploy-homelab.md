@@ -1,9 +1,10 @@
 # Deploying Eventli on the homelab
 
 Eventli runs as one container (Express API + built React client) in its own compose
-project, joined to the shared `edge` network. Caddy (in the `homelab` repo) routes
-`eventli.uniroo.dev` to `eventli:3000`. The database stays on Supabase. See
-`homelab/docs/adding-an-app.md` for the general model.
+project. It is public, so it joins the isolated `public` network instead of the shared
+`edge` one: it can use the internet, but not the server, the home network or the private
+apps. A Cloudflare Tunnel (section 6) routes `eventli.uniroo.dev` to `eventli:3000`; Caddy
+is not involved. The database stays on Supabase.
 
 ## 1. One-time server setup
 
@@ -58,6 +59,11 @@ for the build arg) only if you use browser Sentry.
 
 ## 4. Build and start
 
+The `public` network and its firewall rules must exist first, or compose refuses to start
+("network public declared as external, but could not be found"). They come from the
+`homelab` repo: follow "Isolation" in `docs/public-tunnel.md` there. Creating the network
+by hand is not enough, because the rules do the blocking.
+
 ```sh
 cd /opt/eventli
 sudo docker compose up -d --build
@@ -65,8 +71,8 @@ sudo docker compose ps            # wait for "healthy"
 sudo docker compose logs -f eventli
 ```
 
-Caddy: after the `eventli` block is merged in `homelab`,
-`cd /opt/homelab && sudo git pull && cd edge && sudo docker compose exec caddy caddy reload --config /etc/caddy/Caddyfile`.
+After any network change, run the check in the same section: only `example.com` may be
+reachable from the container.
 
 ## 5. Update
 
@@ -95,10 +101,9 @@ The daily digest uses Resend directly: set `RESEND_API_KEY` and, if needed,
 
 ## 6. Public access (Cloudflare Tunnel)
 
-The wildcard DNS record points at a Tailscale IP, so by default only the tailnet can
-reach the app. Guests on public event pages, invite links, password-reset links and
-Google's calendar webhook need real internet access. Only this one hostname goes
-public (never SaxoDash).
+The wildcard DNS record points at a Tailscale IP, which only the tailnet can reach.
+Guests on public event pages, invite links, password-reset links and Google's calendar
+webhook need real internet access. Only this one hostname goes public (never SaxoDash).
 
 The tunnel itself lives in the `homelab` repo: `tunnel/` and `docs/public-tunnel.md`
 (Cloudflare dashboard steps, token file, start command).

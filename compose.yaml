@@ -21,10 +21,15 @@ services:
       timeout: 5s
       retries: 3
       start_period: 20s
-    # No `ports:` — Caddy (and the tunnel) reach it over the edge network.
+    dns:
+      - 8.8.8.8
+      - 9.9.9.9
+    # No `ports:` — only the tunnel reaches it. This is the internet-facing app, so
+    # it is not on `edge`: from `public` it can't reach the server or private apps
+    # (rules in the homelab repo, tunnel/isolate.sh).
     networks:
-      - edge
+      - public
 
 networks:
-  edge:
+  public:
     external: true
