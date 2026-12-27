@@ -35,6 +35,7 @@ db/
 routes/
   auth.js                — /api/login, /api/register, /api/logout, /api/profile,
                            /api/forgot-password, /api/reset-password (Supabase recovery token_hash, no login)
+                           /api/account/email (password check, link to the new address), /api/confirm-email-change (no login)
                            also /api/push/vapid-public-key, /api/push/subscribe
   events.js              — /api/parseEvent and event CRUD, /api/renderEvents
   groups.js              — /api/groups and group management
@@ -58,6 +59,7 @@ routes/
 utils/
   utils.js               — authRequire middleware, validatePassword, createEventObj,
                            retrieveTodoLists, retrieveEvents, retrieveAllTasks
+  accountEmails.js       — normalizeEmail() + email-change mails sent through Resend
   escapeHtml.js          — escapeHtml(): wrap all user text placed in HTML emails
   pushEndpoint.js        — isAllowedPushEndpoint(): push service allowlist, checked on subscribe and on send
   notifications.js       — notifyUsers() helper (in-app + web push)
@@ -123,6 +125,7 @@ client/
       DateVote.tsx       — Yes/Maybe/No per proposed date, best overlap, propose a date, organiser confirms
       TaskBoard.tsx      — Tasks grouped Today / Later / Done across lists (list pills, quick add, edit sheet, delete);
                            used by TodoPage and a group's Tasks tab
+      ChangeEmailSheet.tsx — Change login email (ProfilePage): new address + password
       CountdownPill.tsx  — Live countdown badge (Xd Yh)
       HabitHeatmap.tsx   — 16-week completion grid; every non-future day is a button (past days = backfill), `size="large"` in the sheet
       HabitDetailSheet.tsx — Sheet with the large heatmap + streak/week count; opened by tapping a habit's title
@@ -181,6 +184,7 @@ client/
       NotificationsPage.tsx — In-app notification list (bell badge in AppShell)
       LoginPage.tsx      — Dark auth card ("Forgot password?" → ForgotPasswordPage)
       ForgotPasswordPage.tsx / ResetPasswordPage.tsx — password reset; shared pieces in components/auth/AuthParts.tsx
+      ConfirmEmailPage.tsx — /confirm-email?token_hash=…, step 2 of an email change (spends the token on tap only)
       RegisterPage.tsx   — Dark auth card
       PublicEventPage.tsx — Public event page; guests vote on date slots
       JoinGroupPage.tsx  — Join a group from an invite token
@@ -415,6 +419,7 @@ RESEND_API_KEY=
 - **supabaseAdmin**: Required for cross-user operations (scheduler crons, pact resolution). The regular `req.supabase` client is scoped to the logged-in user via RLS.
 - **Server-side Supabase clients must keep `persistSession: false, autoRefreshToken: false`** (see `db/supabase.js`). With defaults on, the shared client stores the last user's session and auto-rotates its refresh token in the background — invalidating the token in the browser's cookie and force-logging users out at JWT expiry (~1h). Never create a server client without these options.
 - **All-day `end_date` is inclusive** (10 → 15 Oct covers both days). Only `utils/google.js` and `utils/ical.js` convert to exclusive ends; the whole client stays inclusive (exception: `DateSelection.endStr` handed to EventFormModal for all-day picks is exclusive, converted back by `fromCalendarAllDayEnd`).
+- **Login email lives in Supabase Auth; `profiles.email` is a copy.** Change it only through `/api/account/email` + `/api/confirm-email-change`, never `auth.updateUser({ email })` (with this project's settings it accepts a link from the old inbox too). Needs `RESEND_API_KEY` and `APP_URL`; "Confirm email" on + "Secure email change" on in Supabase would block step 2.
 - **Deleting a group goes through `delete_group()`** (`db/migrations/2026-10-15_delete_group_rpc.sql`), one transaction via `supabaseAdmin.rpc` after the route's admin check. Never delete group data piecemeal from a route: a mid-way failure leaves the group half-deleted. Test the SQL with `db/tests/run_delete_group_test.sh` (needs Docker).
 - **Event times are naive wall clocks, read in `EVENT_TZ`** (`utils/wallClock.js`). Server code that needs a real instant (reminders, countdowns, cron times, "today") must use `wallClockToInstant()` / `todayIn()` — never `new Date(y, m, d, hh, mm)`, `getHours()` or `toISOString().slice(0,10)`, which read the host's zone (UTC in production) and made reminders fire ~2h late.
 - **Supabase query builders have no `.catch()`**: they are lazy thenables. Always `const { error } = await …`; a bare `.catch()` throws a TypeError and never sends the query.
