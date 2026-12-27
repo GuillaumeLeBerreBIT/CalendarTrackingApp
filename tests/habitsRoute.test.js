@@ -233,3 +233,66 @@ describe("PUT /habits/:id/log/:date", () => {
     expect(rows().map((r) => r.is_backfill)).toEqual([false]);
   });
 });
+
+describe("linking habits to groups and challenges", () => {
+  const send = (method, path, body) => fetch(`${base}/api${path}`, {
+    method,
+    headers: { "content-type": "application/json", cookie: `authCookie=${ME}` },
+    body: JSON.stringify(body),
+  });
+  const habit = { title: "Push-ups", frequency: "daily" };
+  const challenge = (id) => tables.group_challenges.find((c) => c.challenge_id === id);
+  beforeEach(() => {
+    tables.profiles_groups = [
+      { user_id: ME, groups_id: 7, invite_status: "accepted" },
+      { user_id: ME, groups_id: 9, invite_status: "pending" },
+    ];
+    tables.group_challenges = [7, 8, 9].map((g) => ({ challenge_id: g * 10, groups_id: g, current_value: 3 }));
+  });
+
+  it.each([
+    ["another group's challenge without naming a group", { challenge_id: 80 }],
+    ["another group's challenge with its group", { challenge_id: 80, groups_id: 8 }],
+    ["another group's challenge under my own group", { challenge_id: 80, groups_id: 7 }],
+    ["a challenge of a group I am only invited to", { challenge_id: 90 }],
+    ["a group I am not in", { groups_id: 8 }],
+  ])("refuses %s, on create and on edit", async (_n, link) => {
+    const before = tables.habits.length;
+    expect([400, 403]).toContain((await send("POST", "/habits", { ...habit, ...link })).status);
+    expect(tables.habits).toHaveLength(before);
+    expect([400, 403]).toContain((await send("PUT", "/habits/1", link)).status);
+    expect(tables.habits[0]).toMatchObject({ groups_id: null, challenge_id: null });
+  });
+
+  it("allows my own group's challenge and caps the contribution", async () => {
+    const r = await send("POST", "/habits", { ...habit, groups_id: 7, challenge_id: 70, contribution_value: 1000000 });
+    expect(r.status).toBe(200);
+    expect((await r.json()).habit).toMatchObject({ groups_id: 7, challenge_id: 70, contribution_value: 100 });
+    expect((await send("PUT", "/habits/1", { groups_id: 7, challenge_id: 70, contribution_value: 1000000 })).status).toBe(200);
+    expect(tables.habits[0].contribution_value).toBe(100);
+  });
+
+  it("still allows removing the links", async () => {
+    Object.assign(tables.habits[0], { groups_id: 8, challenge_id: 80 });
+    expect((await send("PUT", "/habits/1", { groups_id: null, challenge_id: null })).status).toBe(200);
+    expect(tables.habits[0]).toMatchObject({ groups_id: null, challenge_id: null });
+  });
+
+  it("logging never moves a challenge of a group I am not in, even if the link is already stored", async () => {
+    Object.assign(tables.habits[0], { challenge_id: 80, contribution_value: 1000000 });
+    expect((await call("POST", "/habits/1/log")).status).toBe(200);
+    expect(challenge(80).current_value).toBe(3);
+    tables.xp_transactions = [{ id: 1, user_id: ME, habit_id: 1, xp_earned: 10, created_at: `${habitToday()}T12:00:00Z` }];
+    expect((await call("POST", "/habits/1/log")).status).toBe(200);
+    expect(challenge(80).current_value).toBe(3);
+  });
+
+  it("logging moves my own group's challenge by at most the cap, and back", async () => {
+    Object.assign(tables.habits[0], { challenge_id: 70, contribution_value: 1000000 });
+    await call("POST", "/habits/1/log");
+    expect(challenge(70).current_value).toBe(103);
+    tables.xp_transactions = [{ id: 1, user_id: ME, habit_id: 1, xp_earned: 10, created_at: `${habitToday()}T12:00:00Z` }];
+    await call("POST", "/habits/1/log");
+    expect(challenge(70).current_value).toBe(3);
+  });
+});
