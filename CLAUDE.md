@@ -58,6 +58,8 @@ routes/
 utils/
   utils.js               — authRequire middleware, validatePassword, createEventObj,
                            retrieveTodoLists, retrieveEvents, retrieveAllTasks
+  escapeHtml.js          — escapeHtml(): wrap all user text placed in HTML emails
+  pushEndpoint.js        — isAllowedPushEndpoint(): push service allowlist, checked on subscribe and on send
   notifications.js       — notifyUsers() helper (in-app + web push)
   lists.js               — list validation helpers (cleanTitles(), cleanWishlistItems(), isHttpLink())
   scheduler.js           — node-cron jobs: digest 07:00, reminders every 5min,

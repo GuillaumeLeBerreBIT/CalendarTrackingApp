@@ -3,6 +3,7 @@
 
 import webpush from "web-push";
 import { supabaseAdmin } from "../db/supabase.js";
+import { isAllowedPushEndpoint, PUSH_TIMEOUT_MS } from "./pushEndpoint.js";
 
 // Maps a notification type to the profiles.notification_prefs key that gates it.
 const TYPE_PREF_KEY = {
@@ -81,12 +82,14 @@ export async function notifyUsers(client, recipients, type, buildPayload) {
         if (subs && subs.length > 0) {
           const pushJobs = subs.map(sub => {
             const row = rows.find(r => r.user_id === sub.user_id);
-            if (!row) return Promise.resolve();
+            // Checked again here: rows can predate the check in /push/subscribe.
+            if (!row || !isAllowedPushEndpoint(sub.endpoint)) return Promise.resolve();
             const pushPayload = JSON.stringify({ title: row.title, body: row.body ?? "", link: row.link ?? "/" });
             return webpush.sendNotification(
               { endpoint: sub.endpoint, keys: { p256dh: sub.p256dh, auth: sub.auth } },
               pushPayload,
               {
+                timeout: PUSH_TIMEOUT_MS,
                 vapidDetails: {
                   subject: "mailto:leberreguillaume.glb@gmail.com",
                   publicKey: process.env.VAPID_PUBLIC_KEY,
